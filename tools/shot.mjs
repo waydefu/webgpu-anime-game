@@ -6,7 +6,7 @@ const req = createRequire(import.meta.url), entry = process.env.WEBGPU ? path.jo
 const { create, globals } = await import(pathToFileURL(entry)); Object.assign(globalThis, globals);
 const [dir = '.', list = '0,1,2,3,4,5', size = '1600x720', time = '20', tierN = '2'] = process.argv.slice(2), [W, H] = size.split('x').map(Number);
 const src = path.join(path.dirname(new URL(import.meta.url).pathname), '../source/src');
-const code = ['quality', 'math', 'world', 'shaders', 'shots', 'render'].map(f => fs.readFileSync(path.join(decodeURIComponent(src), f + '.js'), 'utf8')).join('\n');
+const code = ['quality', 'math', 'lake/world', 'shaders', 'lake/shaders', 'lake/shots', 'lake/scene', 'render'].map(f => fs.readFileSync(path.join(decodeURIComponent(src), f + '.js'), 'utf8')).join('\n');
 const { TIERS, createRenderer, shotCam, SHOTS } = new Function(code + '\nreturn { TIERS, createRenderer, shotCam, SHOTS };')();
 
 const gpu = create(['backend=vulkan']), adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
