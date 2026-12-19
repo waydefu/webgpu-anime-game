@@ -1,7 +1,7 @@
 // The seaside page: walking, looking, reading messages, taking the photograph. The order of events is in story.js.
 const S = R.world.state, sound = createSound(), ui = document.body.classList, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 $('tier').textContent = '畫質：' + tier.name; $('tier').onclick = () => { store.set('tier', (tierN + 2) % 3); location.reload(); };
-$('snd').textContent = sound.on ? '聲音：開' : '聲音：關'; $('snd').onclick = () => { $('snd').textContent = sound.toggle() ? '聲音：開' : '聲音：關'; };
+$('snd').textContent = sound.on ? '聲音：開' : '聲音：關'; $('snd').onclick = e => { $('snd').textContent = sound.toggle() ? '聲音：開' : '聲音：關'; if (e.detail) $('snd').blur(); }; // after a click, Space is the shutter again
 const pause = s => new Promise(r => setTimeout(r, s * 1000)), show = (id, on) => { $(id).hidden = !on; };
 
 // Player and camera. yaw 0 looks at the sea (-z), like `cam`.
@@ -30,7 +30,7 @@ $('say').onclick = advance;
 
 // Photograph -----------------------------------------------------------------
 const FRAME = { w: 0, h: 0, x: 0, y: 0 }, ZOOM = [50, 18]; // the frame on screen, vertical field of view in degrees at both ends of the zoom
-const layoutFrame = () => { const W = innerWidth, H = innerHeight, wide = W > H, w = Math.min(W * (wide ? .72 : .94), (H - (wide ? 70 : 300)) * 1.5); FRAME.w = w; FRAME.h = w / 1.5; FRAME.x = (W - w) / 2; FRAME.y = wide ? (H - FRAME.h) / 2 : Math.max(90, (H - FRAME.h) * .38); const s = $('frame').style; s.left = FRAME.x + 'px'; s.top = FRAME.y + 'px'; s.width = w + 'px'; s.height = FRAME.h + 'px'; };
+const layoutFrame = () => { const W = innerWidth, H = innerHeight, wide = W > H, w = Math.min(W * (wide ? .72 : .94), Math.max(120, (H - (wide ? 70 : 300)) * 1.5)); FRAME.w = w; FRAME.h = w / 1.5; FRAME.x = (W - w) / 2; FRAME.y = wide ? (H - FRAME.h) / 2 : Math.max(90, (H - FRAME.h) * .38); const s = $('frame').style; s.left = FRAME.x + 'px'; s.top = FRAME.y + 'px'; s.width = w + 'px'; s.height = FRAME.h + 'px'; };
 // A field of view for the frame, as the field of view of the whole screen. The frame may sit off the centre of the screen: see aimFrame.
 const whole = deg => 2 * Math.atan(Math.tan(deg * Math.PI / 360) * innerHeight / FRAME.h);
 // Pictures are kept as plain pixels (ImageData) and painted when shown: a canvas can lose its content when the browser resets the GPU.
@@ -56,7 +56,7 @@ const judge = () => {
 const age = d => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), a = d.data; c.width = d.width; c.height = d.height; const rnd = rng(8); for (let i = 0, n = a.length / 4; i < n; i++) { const x = i % c.width / c.width - .5, y = (i / c.width | 0) / c.height - .5, l = (a[i * 4] * .34 + a[i * 4 + 1] * .52 + a[i * 4 + 2] * .14) / 255, q = clamp((l * l * (3 - 2 * l) * .80 + l * .2) * .82 + .12 + (rnd() - .5) * .06 - (x * x + y * y) * .22 + .16 * sstep(.30, .5, x) * sstep(.1, -.5, y)); a[i * 4] = 40 + q * 214; a[i * 4 + 1] = 28 + q * 206; a[i * 4 + 2] = 18 + q * 172; } g.putImageData(d, 0, 0); g.strokeStyle = '#f3e6c4aa'; g.lineWidth = 2; g.beginPath(); g.moveTo(1010, 0); g.lineTo(1200, 168); g.moveTo(0, 610); g.lineTo(96, 800); g.stroke(); return g.getImageData(0, 0, c.width, c.height); };
 const picture = (id, d) => { const t = $(id); t.width = d.width; t.height = d.height; t.getContext('2d').putImageData(d, 0, 0); };
 let snap = null;
-const shutter = () => { if (P.mode !== 'shoot' || !snap) return; const f = snap; snap = null; sound.shutter(); const r = judge(); after = async () => { $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go'); SHOT = await grab(); f(r); }; };
+const shutter = () => { if (P.mode !== 'shoot' || !snap) return; const f = snap; snap = null; sound.shutter(); const r = judge(); after = async () => { $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go'); try { SHOT = await grab(); } catch (e) { console.error(e); snap = f; return hint('這張沒有拍到，請再按一次快門'); } f(r); }; };
 $('shoot').onclick = shutter; $('zoom').oninput = () => { P.zoom = +$('zoom').value; };
 const setZoom = z => { P.zoom = clamp(z); $('zoom').value = P.zoom; };
 
@@ -100,18 +100,24 @@ $('save').onclick = () => {
 // Touch: the left part of the screen walks, the rest looks. Mouse: drag to look, WASD to walk. A tap moves the dialogue on.
 const ptr = new Map(); let pinch = 0;
 const canWalk = () => P.mode === 'walk' || P.mode === 'shoot';
-canvas.addEventListener('pointerdown', e => { if (e.button) return; canvas.setPointerCapture(e.pointerId); const w = e.pointerType !== 'mouse' && canWalk() && e.clientX < innerWidth * .42 && ![...ptr.values()].some(p => p.walk); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, walk: w, far: 0 }); pinch = 0; if (w) { $('stick').style.transform = `translate(${e.clientX - 56}px,${e.clientY - 56}px)`; show('stick', true); } });
+const drop = () => { stick.fill(0); $('knob').style.transform = ''; show('stick', false); };
+canvas.addEventListener('pointerdown', e => {
+  if (e.button) return; canvas.setPointerCapture(e.pointerId);
+  // A second finger while the first has hardly moved is a pinch, wherever the two are.
+  const zooming = P.mode === 'shoot' && ptr.size === 1 && [...ptr.values()][0].far < 12; if (zooming) for (const p of ptr.values()) if (p.walk) { p.walk = false; drop(); }
+  const w = !zooming && e.pointerType !== 'mouse' && canWalk() && e.clientX < innerWidth * .42 && ![...ptr.values()].some(p => p.walk); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, walk: w, far: 0 }); pinch = 0; if (w) { $('stick').style.transform = `translate(${e.clientX - 56}px,${e.clientY - 56}px)`; show('stick', true); }
+});
 canvas.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.far = Math.max(p.far, Math.hypot(p.x - p.x0, p.y - p.y0));
   if (p.walk) { let a = (p.x - p.x0) / 48, b = (p.y - p.y0) / 48; const l = Math.max(1, Math.hypot(a, b)); stick[0] = a / l; stick[1] = b / l; $('knob').style.transform = `translate(${stick[0] * 34}px,${stick[1] * 34}px)`; return; }
   const q = [...ptr.values()].filter(v => !v.walk); if (q.length === 2 && P.mode === 'shoot') { const d = Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y); if (pinch) setZoom(P.zoom + Math.log(d / pinch) * .9); pinch = d; return; }
   const k = (P.mode === 'shoot' ? cam[5] : 1.15) / innerHeight * (e.pointerType === 'mouse' ? 1 : 1.5); P.yaw -= dx * k; P.pitch = clamp(P.pitch + dy * k, -1.1, .9);
 });
-const lift = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); pinch = 0; if (p.walk) { stick.fill(0); $('knob').style.transform = ''; show('stick', false); } else if (e.type === 'pointerup' && p.far < 8) advance(); };
+const lift = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); pinch = 0; if (p.walk) drop(); else if (e.type === 'pointerup' && p.far < 8) advance(); };
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, lift);
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (P.mode === 'shoot') setZoom(P.zoom - e.deltaY * .0008); }, { passive: false });
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return; const inButton = e.target instanceof HTMLButtonElement;
+  if (e.metaKey || e.ctrlKey || e.altKey) return; const inButton = e.target.closest?.('button,a');
   if (e.code === 'Space' || e.code === 'Enter') { if (inButton) return; e.preventDefault(); if (e.repeat) return; if (next) advance(); else if (P.mode === 'shoot') shutter(); else if (near) $('talk').click(); }
   else if (e.code === 'KeyE' && near) $('talk').click(); else if (picks && /^Digit[12]$/.test(e.code)) picks(+e.code[5] - 1); else keys.add(e.code);
 });
