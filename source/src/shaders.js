@@ -31,13 +31,14 @@ fn skyBase(d:vec3f)->vec3f {
   c=mix(c,C(1.,.89,.76),pow(sd,30.)*.60); return c+C(1.,.80,.50)*(pow(sd,8.)*.07+pow(sd,70.)*.24+pow(sd,600.)*.8);
 }
 fn skyUV(d:vec3f)->vec2f { return vec2f(atan2(d.x,-d.z)/AZR+.5, asin(clamp(d.y,-1.,1.))); }
+var<private> disc:f32=1.;
 fn sky(d0:vec3f)->vec3f {
   let d=normalize(d0); var c=skyBase(d); let q=skyUV(d); let sd=max(dot(d,g.sun.xyz),0.);
   // Thin, wind-combed cirrus high up.
   let cq=d.xz/(d.y+.30);
   let cw=nz(cq*.16).rb; let ci=nz(vec2f(cq.x*.05+cq.y*.03,cq.y*.30-cq.x*.09)+cw*.07+g.cam.w*.00008).g*.65+nz(vec2f(cq.x*.16,cq.y*.95-cq.x*.3)+cw*.12).g*.35;
   c=mix(c,vec3f(1.02,1.,.98),smoothstep(.50,.80,ci)*.42*smoothstep(.10,.30,d.y));
-  c+=vec3f(7.,6.,4.2)*smoothstep(.99968,.99986,sd);
+  c+=vec3f(7.,6.,4.2)*smoothstep(.99968,.99986,sd)*disc;
   // Baked cumulus: r = direct light, g = height shade, b = distance, a = cover.
   var uv=vec2f(q.x+.012*sin(g.cam.w*.004),1.-q.y/ELR);
   uv+=(nz(uv*vec2f(14.,4.)).gr-.5)*vec2f(.0011,.0035);
@@ -76,9 +77,11 @@ fn meadow(p:vec2f)->vec3f {
   return mix(c,C(.30,.50,.44),smoothstep(.55,.25,b)*.55);
 }
 fn backlight(w:vec3f)->f32 { let d=normalize(w-g.cam.xyz); return .16+.84*pow(sat(dot(normalize(d.xz),normalize(g.sun.xz))*.5+.5),5.); }
-const SH = vec3f(.50,.60,.86);
+const SH = vec3f(.53,.57,.88);
 struct VO { @builtin(position) p:vec4f, @location(0) c:vec3f, @location(1) w:vec3f };
-fn out(w:vec3f,c:vec3f)->vec4f { if(g.ms.y>.5&&w.y<.0){discard;} return vec4f(fog(c,w),select(distance(w,g.cam.xyz),1.,g.ms.y>.5)); }
+// Trees stay out of the near blur: their stored distance never falls below the near limit of coc().
+fn outFar(w:vec3f,c:vec3f)->vec4f { let o=out(w,c); return vec4f(o.rgb,select(min(o.a,1./min(g.ms.x*.5,3.4)),1.,g.ms.y>.5)); }
+fn out(w:vec3f,c:vec3f)->vec4f { if(g.ms.y>.5&&w.y<.0){discard;} return vec4f(fog(c,w),select(1./distance(w,g.cam.xyz),1.,g.ms.y>.5)); }
 `;
 
 const TERRAIN = /*wgsl*/`
@@ -121,7 +124,7 @@ const GRASS = /*wgsl*/`
 const FLOWER = /*wgsl*/`
 @vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a:vec4f,@location(1) b:vec4f)->VO {
   let wd=sway(a.xz,b.w*6.28); let h=b.x; let cr=normalize(vec3f(g.cam.z-a.z,0.,a.x-g.cam.x));
-  let ln=wd*.42+(vec2f(h1(b.w*5.),h1(b.w*11.))-.5)*.42; let top=vec3f(a.x+ln.x*h,a.y+h,a.z+ln.y*h); let sz=b.y; let spike=b.z>2.5;
+  let ln=wd*.42+(vec2f(h1(b.w*5.),h1(b.w*11.))-.5)*.42; let top=vec3f(a.x+ln.x*h,a.y+h,a.z+ln.y*h); let sz=b.y*smoothstep(.25,1.5,distance(top,g.cam.xyz)); let spike=b.z>2.5;
   var p:vec3f; var c:vec3f; var glow=.6;
   if(vi<8u){
     let t=f32(vi>>1u)/3.; let q=vec3f(a.x+ln.x*h*t*t,a.y+h*t,a.z+ln.y*h*t*t); let px=distance(q,g.cam.xyz)*length(g.uy.xyz)*2.2*g.res.w;
@@ -130,9 +133,11 @@ const FLOWER = /*wgsl*/`
     let k=vi-8u; let pt=f32(k/4u); let j=k%4u;
     let yaw=a.w; let tilt=.35+.5*h1(b.w*3.); let f=normalize(vec3f(cos(yaw)*tilt,.75,sin(yaw)*tilt)); let u=normalize(cross(f,vec3f(.1,0.,1.))); let v=cross(f,u);
     if(spike){
-      let y=pt/12.; let an=pt*2.4+a.w; let yt=.48+.54*y; let q=vec3f(a.x+ln.x*h*yt*yt,a.y+h*yt,a.z+ln.y*h*yt*yt); let rs=.75+.6*h1(pt*3.+b.w*17.);
-      let o=array<vec2f,4>(vec2f(-.7,0.),vec2f(0.,-.8),vec2f(0.,.8),vec2f(.7,0.))[j]*vec2f(.50,.58)*sz*rs*(1.1-.65*y);
-      p=q+cr*(o.x+cos(an)*sz*.30)+vec3f(0.,o.y,0.); c=mix(C(.47,.42,.70),C(.74,.67,.88),y)*(.82+.36*h1(pt+b.w*9.));
+      // Pairs of pointed petals packed up the stem into a tapering ear.
+      let m=f32(u32(pt)&1u)*2.-1.; let y=(pt+.6*h1(pt*5.+b.w*13.))/12.; let yt=1.-(1.-y)*min(sz*4.6/h,.5); let q=vec3f(a.x+ln.x*h*yt*yt,a.y+h*yt,a.z+ln.y*h*yt*yt);
+      let an=m*(.95-.80*y)+(h1(pt*3.+b.w*17.)-.5)*.5; let dir=cr*sin(an)+vec3f(0.,cos(an),0.); let sd=cr*cos(an)-vec3f(0.,sin(an),0.);
+      let o=array<vec2f,4>(vec2f(-.1,0.),vec2f(.45,-.25),vec2f(.45,.25),vec2f(1.,0.))[j]*sz*(1.15-.45*y)*(.8+.4*h1(pt*7.+b.w*9.));
+      p=q+dir*o.x+sd*o.y; c=mix(C(.46,.40,.70),C(.80,.72,.91),sat(y*.5+f32(j)*.17))*(.86+.24*h1(pt+b.w*9.));
     } else {
       let an=min(pt,7.)*.7854+b.w; let dir=u*cos(an)+v*sin(an); let sd=u*-sin(an)+v*cos(an);
       let o=array<vec2f,4>(vec2f(.12,0.),vec2f(.76,-.31),vec2f(.76,.31),vec2f(1.05,0.))[j];
@@ -145,20 +150,20 @@ const FLOWER = /*wgsl*/`
   }
   let s=shadow(top)*cloudShade(a.xz); let bk=backlight(top);
   c=mix(c*SH*.80,c*vec3f(1.06,1.0,.90)*(.78+glow*.62*bk),s);
-  return VO(g.vp*vec4f(p,1.),c,p);
+  return VO(g.vp*vec4f(p,1.),c,top);
 }
 @fragment fn fs(i:VO)->@location(0) vec4f { return out(i.w,i.c); }`;
 
 const BARK = /*wgsl*/`
 struct BO { @builtin(position) p:vec4f, @location(0) c:vec3f, @location(1) w:vec3f, @location(2) n:vec3f };
-@vertex fn vs(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) c:vec3f,@location(3) s:f32)->BO { return BO(g.vp*vec4f(p,1.),C(c.x,c.y,c.z),p,n); }
+@vertex fn vs(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) c:vec3f,@location(3) s:f32)->BO { return BO(g.vp*vec4f(p,1.),mix(C(c.x,c.y,c.z),C(.74,.50,.62),s),p,n); }
 @fragment fn fs(i:BO)->@location(0) vec4f {
   let n=normalize(i.n); let v=normalize(g.cam.xyz-i.w); let a=atan2(n.x,n.z);
   let gr=nz(vec2f(a*.35+i.w.y*.05,i.w.y*.22)).g;
   let l=smoothstep(.05,.22,dot(n,g.sun.xyz)+(gr-.5)*.5)*shadow(i.w+n*.04);
   var c=i.c*mix(.62,1.25,smoothstep(.35,.65,gr))*mix(SH*1.05,vec3f(1.9,1.5,1.1),l);
   c+=C(1.,.78,.55)*pow(1.-sat(dot(n,v)),4.)*.35*(.3+sat(dot(-v,g.sun.xyz)));
-  return out(i.w,c);
+  return outFar(i.w,c);
 }`;
 
 const LEAF = /*wgsl*/`
@@ -180,7 +185,7 @@ fn pos(vi:u32,a:vec4f,b:vec4f)->vec3f {
   c+=select(C(.75,.80,.25),C(1.,.72,.66),pink)*bk*(.10+.45*s*sh);
   return VO(g.vp*vec4f(p,1.),c,p);
 }
-@fragment fn fs(i:VO)->@location(0) vec4f { return out(i.w,i.c); }`;
+@fragment fn fs(i:VO)->@location(0) vec4f { return outFar(i.w,i.c); }`;
 
 const PETAL = /*wgsl*/`
 @vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->VO {
@@ -200,7 +205,7 @@ const PETAL = /*wgsl*/`
 const SKY = /*wgsl*/`
 struct S { @builtin(position) p:vec4f, @location(0) d:vec3f };
 @vertex fn vs(@builtin(vertex_index) i:u32)->S { let q=vec2f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.); return S(vec4f(q,0.,1.),g.fx.xyz+q.x*g.rx.xyz+q.y*g.uy.xyz); }
-@fragment fn fs(i:S)->@location(0) vec4f { return vec4f(sky(i.d),900.); }`;
+@fragment fn fs(i:S)->@location(0) vec4f { return vec4f(sky(i.d),.0011); }`;
 
 const WATER = /*wgsl*/`
 @group(2) @binding(0) var mirT:texture_2d<f32>;
@@ -216,7 +221,10 @@ struct WO { @builtin(position) p:vec4f, @location(0) w:vec3f };
   var n=(a*.020*smoothstep(80.,12.,r)+b*.030*smoothstep(15.,3.,r))*mix(.35,1.3,ruf)+(nz(w.xz*vec2f(.012,.05)+vec2f(t*.004,-t*.003)).ba-.5)*.012;
   let uv=i.p.xy*g.res.zw+n*vec2f(.5,1.2);
   var rd=reflect(d,normalize(vec3f(n.x,1.,n.y))); rd.y=abs(rd.y)+.004;
-  var rfl=sky(rd); rfl=min(rfl,vec3f(1.6,1.45,1.2));
+  disc=0.; var rfl=min(sky(rd),vec3f(1.6,1.45,1.2));
+  // The sun's image is a soft column, pulled sideways by the ripples, instead of a clipped disc.
+  let sx=dot(rd,normalize(vec3f(-g.sun.z,0.,g.sun.x)))+(nz(w.xz*vec2f(.30,1.4)+vec2f(t*.010,-t*.022)).g-.5)*.045; let sy=rd.y-g.sun.y;
+  rfl+=vec3f(1.,.88,.66)*(exp(-sx*sx*2200.-sy*sy*130.)*1.5+exp(-sx*sx*260.-sy*sy*40.)*.25);
   let m=textureSampleLevel(mirT,sc,uv,0.); rfl=mix(rfl,m.rgb/max(m.a,.01),sat(m.a));
   let fr=mix(.30,1.,pow(1.-sat(-d.y),4.));
   var deep=mix(C(.40,.69,.68),C(.14,.42,.52),smoothstep(0.,2.6,dep));
@@ -229,7 +237,7 @@ struct WO { @builtin(position) p:vec4f, @location(0) w:vec3f };
   c+=vec3f(1.,.86,.60)*smoothstep(.35,.80,sp)*3.*smoothstep(5.,16.,r)*smoothstep(160.,30.,r)+vec3f(1.,.84,.58)*pow(sd,30.)*.12;
   // Shore line: a thin bright edge that breathes.
   let e=dep+.10*sin(t*.7+w.x*.8)+(nz(w.xz*.35+t*.01).g-.5)*.5; c=mix(c,vec3f(.95,.97,.93),(smoothstep(.02,.07,e)-smoothstep(.10,.20,e))*.55);
-  return vec4f(fog(c,w),r);
+  return vec4f(fog(c,w),1./r);
 }`;
 
 // One-off bakes ---------------------------------------------------------------
@@ -246,7 +254,7 @@ fn dens(p:vec3f)->f32 {
   let T=textureSampleLevel(mapT,sc,p.xz/80.+.5,0.).r; if(T<.02){return -1.;}
   let n=textureSampleLevel(n3,sr,p*.145,0.); let m=textureSampleLevel(n3,sr,p*.52+.3,0.); let f=textureSampleLevel(n3,sr,p*1.7,0.);
   let b=n.g*.40+n.b*.25+m.g*.19+m.b*.10+f.b*.07; let y=p.y-BASE;
-  return min((T-y)*.85,y*1.5+.22+(m.r-.5)*.5)+(b-.60)*2.9*smoothstep(-.05,1.1,y)-.06;
+  return min((T-y)*.85,y*1.5+.22+(m.r-.5)*.5)+(b-.60)*2.9*smoothstep(-.05,1.1,y)*clamp(T*.36,.30,1.)-.06;
 }
 @fragment fn cloud(i:S)->@location(0) vec4f {
   let az=(i.uv.x-.5)*AZR; let el=(1.-i.uv.y)*ELR; let d=vec3f(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
@@ -276,13 +284,13 @@ fn box(p:vec2f,b:vec2f)->f32 { let q=abs(p)-b; return max(q.x,q.y); }
   let sunAz=atan2(g.sun.x,-g.sun.z); let warm=exp(-(x-sunAz)*(x-sunAz)*3.);
   let mist=mix(vec3f(.84,.90,.95),vec3f(1.,.93,.82),warm);
   // Far snow range: separate peaks, each with a sunlit and a shaded face.
-  var h3=0.; var face=0.; var pk=0.;
+  var h3=0.; var face=0.; var pk=0.; var fr=9.;
   for(var k=0;k<26;k++){
     let q=f32(k); let cx=-2.2+q*.172+(h1(q*3.1)-.5)*.13; let big=h1(q*7.7+2.);
     let H=(.080+.120*big*big)*(.72+.28*sin(cx*2.1+2.9)); let dx=x-cx; let sl=mix(.62,.95,h1(q*5.3));
-    let rough=(n1(x*1.7+q*.37,q*.13).g-.5)*.034+(n1(x*6.1,q*.21).g-.5)*.010;
+    let rough=(n1(x*1.7+q*.37,q*.13).g-.5)*.022+(n1(x*6.1,q*.21).g-.5)*.010;
     let y=H-abs(dx)*sl+rough*smoothstep(0.,.05,abs(dx)+.01);
-    if(y>h3){ h3=y; pk=H; let spine=(n1(e*3.3+q*.31,.37+q*.17).g-.5)*.11*smoothstep(0.,.10,H-e)+(n1(e*13.+q*.3,x*3.).g-.5)*.018; face=smoothstep(-.004,.004,dx-spine); }
+    h3=max(h3,y); if(e<y+.0015&&H<fr){ fr=H; pk=H; let spine=(n1(e*3.3+q*.31,.37+q*.17).g-.5)*.11*smoothstep(0.,.10,H-e)+(n1(e*13.+q*.3,x*3.).g-.5)*.018; face=smoothstep(-.004,.004,dx-spine); }
   }
   let streak=n1(x*5.+e*(face*2.-1.)*7.,e*2.6).g; face=mix(face,1.-face,smoothstep(.60,.66,streak)*.55);
   let snow=smoothstep(-.012,.012,e-pk*.46+(streak-.5)*.10);
@@ -317,15 +325,21 @@ const POST = COMMON + /*wgsl*/`
 struct S { @builtin(position) p:vec4f, @location(0) uv:vec2f };
 @vertex fn vs(@builtin(vertex_index) i:u32)->S { let q=vec2f(f32(i&1u)*2.,f32(i>>1u)*2.); return S(vec4f(q.x*2.-1.,1.-q.y*2.,0.,1.),q); }
 fn T(t:texture_2d<f32>,u:vec2f)->vec4f { return textureSampleLevel(t,sc,u,0.); }
-// Signed blur amount: negative in front of the focus plane.
-fn coc(d:f32)->f32 { let f=g.ms.x; return clamp(select((d-f)/d*.07,(d-min(f*.5,3.4))/max(d,.2)*.62,d<min(f*.5,3.4)),-1.,.07); }
+// The scene stores 1 / distance in alpha: averaging it over an edge keeps thin near objects near.
+// Signed blur radius: negative in front of the near limit, slightly positive in the far distance, 0 between.
+fn coc(a:f32)->f32 { let d=1./max(a,.001); let f=g.ms.x; let n=min(f*.5,3.4); return clamp(select(smoothstep(22.,90.,d)*.07,max((d-n)/max(d,.2)*.50,-.5),d<n),-1.,.07); }
 @fragment fn half(i:S)->@location(0) vec4f { let t=T(A,i.uv); return vec4f(min(t.rgb,vec3f(6.)),coc(t.a)); }
 @fragment fn dof(i:S)->@location(0) vec4f {
-  let px=vec2f(g.res.z/g.res.w,1.)*.028*min(1.,g.res.w/g.res.z); let c0=T(A,i.uv); var s=vec4f(c0.rgb,1.)*.6; var near=0.;
-  for(var k=1;k<36;k++){ let r=sqrt(f32(k)/36.); let a=f32(k)*2.39996; let t=T(A,i.uv+vec2f(cos(a),sin(a))*r*px);
-    let w=select(smoothstep(r-.12,r,abs(t.a))*step(.0,t.a-(-.02))*smoothstep(r-.1,r,max(c0.a,0.)),smoothstep(r-.22,r+.04,-t.a),t.a<-.02);
-    s+=vec4f(t.rgb*(1.+lum(t.rgb)*.6),1.+lum(t.rgb)*.6)*w; near+=select(0.,w,t.a<-.02); }
-  return vec4f(s.rgb/s.a,sat(near/36.*2.4));
+  // Two averages: own over this pixel's own blur disc, nr over nearer neighbours whose disc reaches here.
+  let px=vec2f(g.res.z/g.res.w,1.)*.028*min(1.,g.res.w/g.res.z); let c0=T(A,i.uv); let cr=abs(c0.a);
+  var own=vec4f(c0.rgb,1.)*.02; var nr=vec4f(0.); var cov=0.;
+  for(var k=1;k<48;k++){
+    let r=f32(k)/48.; let a=f32(k)*2.39996; let t=T(A,i.uv+vec2f(cos(a),sin(a))*r*px); let tc=max(-t.a,0.); let hl=1.+lum(t.rgb)*.5;
+    own+=vec4f(t.rgb*hl,hl)*r*smoothstep(r-.03,r+.03,cr);
+    let w=r*smoothstep(r-.03,r+.03,tc); nr+=vec4f(t.rgb,1.)*w; cov+=w/(24.*max(tc*tc,.004));
+  }
+  let q=smoothstep(.0,.025,-c0.a); let nc=sat(cov)*(1.-q);
+  return vec4f(mix(own.rgb/own.a,nr.rgb/max(nr.a,1e-4),nc*step(1e-4,nr.a)),max(q,nc));
 }
 @fragment fn down(i:S)->@location(0) vec4f { let p=.5/vec2f(textureDimensions(A)); var c=T(A,i.uv).rgb*4.; for(var k=0;k<4;k++){ c+=T(A,i.uv+(vec2f(f32(k&1),f32(k>>1))*2.-1.)*p*2.).rgb; } return vec4f(c/8.,1.); }
 @fragment fn bright(i:S)->@location(0) vec4f { let c=T(A,i.uv).rgb; let l=lum(c); return vec4f(c*smoothstep(.80,1.6,l),1.); }
@@ -333,13 +347,13 @@ fn coc(d:f32)->f32 { let f=g.ms.x; return clamp(select((d-f)/d*.07,(d-min(f*.5,3
 fn sunUV()->vec3f { let z=dot(g.sun.xyz,g.fx.xyz); let s=g.sun.xyz/max(z,.05); let a=vec2f(dot(s,g.rx.xyz)/dot(g.rx.xyz,g.rx.xyz),dot(s,g.uy.xyz)/dot(g.uy.xyz,g.uy.xyz)); return vec3f(a*vec2f(.5,-.5)+.5,smoothstep(.2,.6,z)); }
 @fragment fn rays(i:S)->@location(0) vec4f {
   let s=sunUV(); let dv=(s.xy-i.uv)/20.*.92; var u=i.uv+dv*fract(sin(dot(i.p.xy,vec2f(12.9898,78.233)))*43758.5); var c=vec3f(0.); var w=1.;
-  for(var k=0;k<20;k++){ let t=T(A,clamp(u,vec2f(.002),vec2f(.998))); c+=t.rgb*smoothstep(200.,600.,T(B,clamp(u,vec2f(.002),vec2f(.998))).a)*smoothstep(.75,1.8,lum(t.rgb))*w; w*=.94; u+=dv; }
+  for(var k=0;k<20;k++){ let t=T(A,clamp(u,vec2f(.002),vec2f(.998))); c+=t.rgb*smoothstep(.005,.0017,T(B,clamp(u,vec2f(.002),vec2f(.998))).a)*smoothstep(.75,1.8,lum(t.rgb))*w; w*=.94; u+=dv; }
   return vec4f(c/20.*s.z,1.);
 }
 @fragment fn finish(i:S)->@location(0) vec4f {
   let uv=i.uv; let a=T(A,uv); let k=coc(a.a);
-  let hp=g.res.zw*2.; let h=(T(B,uv+hp*vec2f(.5,1.2))+T(B,uv+hp*vec2f(-1.2,.5))+T(B,uv+hp*vec2f(1.2,-.5))+T(B,uv+hp*vec2f(-.5,-1.2)))*.25;
-  var c=mix(a.rgb,h.rgb,max(smoothstep(.03,.07,k)*.55,max(h.a,smoothstep(.015,.07,-k))));
+  let hp=g.res.zw*(2.+3.*smoothstep(.0,.25,-k)); let h=(T(B,uv+hp*vec2f(.5,1.2))+T(B,uv+hp*vec2f(-1.2,.5))+T(B,uv+hp*vec2f(1.2,-.5))+T(B,uv+hp*vec2f(-.5,-1.2)))*.25;
+  var c=mix(a.rgb,h.rgb,max(smoothstep(.03,.07,k)*.55,h.a));
   // Soft diffusion: the glow is lightened over the picture, not just added.
   let b=T(D,uv).rgb; c=1.-(1.-min(c,vec3f(1.))*1.)*(1.-sat(1.)*min(b*vec3f(.30,.26,.21),vec3f(.9)))+max(c-1.,vec3f(0.))*.5;
   c+=T(E,uv).rgb*vec3f(1.,.84,.62)*.13;

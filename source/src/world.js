@@ -97,7 +97,7 @@ const buildTrees = keep => {
       const t = s / seg, r = mix(r0, r1, t), a = norm(cross(dir, Math.abs(dir[1]) < .9 ? [0, 1, 0] : [1, 0, 0])), b = cross(dir, a), ring = [];
       for (let i = 0; i < sides; i++) {
         const q = i / sides * 6.2832, n = [0, 1, 2].map(k => a[k] * Math.cos(q) + b[k] * Math.sin(q)), w = r * (1 + .1 * Math.sin(q * 3 + s * 1.7));
-        ring.push(mb.vert([0, 1, 2].map(k => pos[k] + n[k] * w), n, bark, 0));
+        ring.push(mb.vert([0, 1, 2].map(k => pos[k] + n[k] * w), n, bark, r < .05 && p[0] > TREE[0] - 5 && p[0] < TREE[0] + 6 && p[2] > TREE[1] - 6 ? sstep(.05, .012, r) * .8 : 0));
       }
       if (prev) for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; mb.ix.push(prev[i], ring[i], prev[j], prev[j], ring[i], ring[j]); }
       prev = ring;
@@ -132,10 +132,12 @@ const buildTrees = keep => {
     const squash = .8 + R() * .5, fine = Math.hypot(x, z - 5) < 36;
     for (let i = 0; i < 12; i++) { const a = R() * 6.2832, v = R(), q = R() ** .5 * h * .34 * squash * (1 - .75 * v * v); blob([x + Math.cos(a) * q, y + h * (.30 + .58 * v / squash), z + Math.sin(a) * q], h * (.15 + .07 * R()), fine ? 260 : 125, kind, h * (fine ? .0125 : .019), c); }
   };
-  for (let i = 0; i < 34; i++) {
+  const placed = [];
+  for (let i = 0; placed.length < 30 && i < 400; i++) {
     const left = i % 2, x = left ? -19 - R() * 34 : 14.5 + R() * 34, z = Math.max(shoreZ(x), -95) + 2.5 + R() * R() * 16;
-    if (Math.hypot(x, z) < 19) continue;
-    round(x, z, 4.5 + R() * 5 + Math.hypot(x, z) * .03, R() < .16 ? 0 : 1);
+    const h = 4.5 + R() * 5 + Math.hypot(x, z) * .03, kind = R() < .16 ? 0 : 1;
+    if (Math.hypot(x, z) < 19 || placed.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + h) * .36)) continue;
+    placed.push([x, z, h]); round(x, z, h, kind);
   }
   for (let i = 0; i < 26; i++) { const x = (R() - .5) * 60, z = shoreZ(x) + .9 + R() * 1.2; if (Math.abs(x - 1) < 7.5) continue; const s = .5 + R() * .7, y = groundH(x, z); for (let j = 0; j < 3; j++) { const bx = x + (R() - .5) * s * 1.3, bz = z + (R() - .5) * s * .6; blob([bx, y + s * (.2 + .25 * R()), bz], s * .55, 130, 1, .024 + s * .014, [bx, y - s * .2, bz]); } }
   return { mesh: mb.done(), leaves: new Float32Array(leaves.flat()), n: leaves.length };
