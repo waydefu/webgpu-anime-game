@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#4f8fc9">
+<title>湖畔 · 畫風測試</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fc0e2;color:#3b3a4f;font-family:"Noto Serif TC","Songti TC","Noto Serif CJK TC",serif;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#load,#err{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:linear-gradient(#5d9fd6,#bfe0ee 55%,#fbe6cd);transition:opacity 1.4s;z-index:3}
+#load.gone{opacity:0;pointer-events:none}
+[hidden]{display:none!important}
+h1{margin:0;font-size:30px;font-weight:500;letter-spacing:.35em;text-indent:.35em;color:#fff;text-shadow:0 1px 14px #3f6f9c88}
+#err h1{font-size:22px;letter-spacing:.06em;text-indent:0;color:#2f3a55;text-shadow:none}
+#err p{margin:0;max-width:34em;line-height:1.8;font-size:16px}
+.track{width:200px;height:2px;background:#ffffff66}
+#bar{height:100%;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .2s}
+#msg{font-size:15px;color:#fff;text-shadow:0 1px 8px #3f6f9c99}
+.ui{position:fixed;z-index:2;display:flex;align-items:center;gap:8px;opacity:0;transition:opacity .5s;pointer-events:none}
+.ready .ui{opacity:1}.ready .ui>*{pointer-events:auto}
+.clean #nav,.clean #top{opacity:0}.clean #nav>*,.clean #top>*{pointer-events:none}
+#nav{left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom))}
+#top{right:calc(14px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top))}
+#name,#fps,button{height:44px;display:flex;align-items:center;justify-content:center;font:500 15px/1 inherit;font-family:inherit;border-radius:22px;background:#fffdf8d9;color:#3b3a4f;white-space:nowrap}
+#name{min-width:138px;padding:0 16px}#fps{padding:0 14px;font-variant-numeric:tabular-nums}
+button{min-width:44px;padding:0 16px;border:0;cursor:pointer}
+button:hover{background:#fff}button:focus-visible{outline:2px solid #2f5f8f;outline-offset:2px}
+#show{display:none}
+.clean #show{display:block;position:fixed;z-index:2;inset:auto 0 0 auto;width:72px;height:72px;min-width:0;background:none;border-radius:0}
+@media (prefers-reduced-motion:reduce){#load,.ui,#bar{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="湖邊草原的即時繪圖場景，拖曳可以轉動視角"></canvas>
+<div id="top" class="ui"><span id="fps">—</span><button id="tier"></button><button id="hide">隱藏介面</button></div>
+<div id="nav" class="ui"><button id="prev" aria-label="上一個鏡頭">‹</button><span id="name" aria-live="polite"></span><button id="next" aria-label="下一個鏡頭">›</button></div>
+<button id="show" aria-label="顯示介面"></button>
+<div id="load"><h1>湖畔</h1><div class="track"><div id="bar"></div></div><div id="msg">準備中</div></div>
+<div id="err" hidden><h1 id="errT"></h1><p id="errP"></p></div>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

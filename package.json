@@ -1,0 +1,12 @@
+{
+  "name": "webgpu-anime-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node source/build.mjs",
+    "build:readable": "node source/build.mjs --readable"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  }
+}
