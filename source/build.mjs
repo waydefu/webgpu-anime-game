@@ -1,7 +1,9 @@
 // Joins the sources of each page into one async function, minifies it and writes one HTML file. `--readable` skips minifying.
 import fs from 'fs'; import zlib from 'zlib'; import { transform } from 'esbuild';
 const here = new URL('./', import.meta.url), read = f => fs.readFileSync(new URL(f, here), 'utf8');
+// The page `game` becomes index.html.
 const PAGES = {
+  game: ['quality', 'math', 'sea/world', 'sea/props', 'shaders', 'sea/shaders', 'sea/scene', 'render', 'page', 'sea/story', 'sea/sound', 'sea/main'],
   lake: ['quality', 'math', 'lake/world', 'shaders', 'lake/shaders', 'lake/shots', 'lake/scene', 'render', 'page', 'lake/main'],
 };
 for (const [page, files] of Object.entries(PAGES)) {
@@ -12,7 +14,7 @@ for (const [page, files] of Object.entries(PAGES)) {
     js = js.replace(/\/\*wgsl\*\/`([^`]*)`/g, (_, s) => '`' + s.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ ?([{}();,:=<>+*/|&]) ?/g, '$1').trim() + '`');
     js = (await transform(js, { minify: true, target: 'es2022', charset: 'utf8' })).code.trim();
   }
-  const html = read(`${page}.html`).replace('/*SCRIPT*/', () => js.replace(/<\/script/g, '<\\/script')), out = `${page}.html`;
+  const html = read(`${page}.html`).replace('/*SCRIPT*/', () => js.replace(/<\/script/g, '<\\/script')), out = page === 'game' ? 'index.html' : `${page}.html`;
   fs.writeFileSync(new URL(`../${out}`, here), html);
   console.log(`${out} ${(Buffer.byteLength(html) / 1024).toFixed(1)} KB, gzip ${(zlib.gzipSync(html).length / 1024).toFixed(1)} KB`);
 }

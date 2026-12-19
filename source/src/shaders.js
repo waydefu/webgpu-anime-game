@@ -141,7 +141,8 @@ fn pos(vi:u32,a:vec4f,b:vec4f)->vec3f {
   let wd=sway(a.xz,sd)*min(a.y*.018,.11)*(.6+.4*sin(g.cam.w*3.+sd));
   return a.xyz+(d*o.x+e*o.y+vec3f(cos(sd*2.),sin(sd*3.),sin(sd*2.))*.9)*a.w+vec3f(wd.x,-abs(wd.x)*.25,wd.y);
 }
-@vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a:vec4f,@location(1) b:vec4f)->VO {
+@vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a0:vec4f,@location(1) b:vec4f)->VO {
+  let a=a0+vec4f(g.off.xyz,0.);
   let p=pos(vi,a,b); let pink=b.w<1.; let sh=fract(b.w); let n=b.xyz; let r=fract(b.w*371.3);
   let l=dot(n,g.sun.xyz)*.30+n.y*.62+(sh-.60)*.85+(r-.5)*.10; let s=shadow(a.xyz+g.sun.xyz*.35);
   let lit=sst(-.12,.12,l)*mix(.75,1.,s); let hi=sst(.22,.50,l)*mix(.45,1.,s);
