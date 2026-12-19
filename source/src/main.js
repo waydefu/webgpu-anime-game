@@ -21,9 +21,10 @@ let gpuErr = ''; device.addEventListener('uncapturederror', e => { if (!gpuErr) 
 const canvas = $('c'), ctx = canvas.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
 // Arm Mali drivers before r52p0 mix up render targets when the handle of a deleted view is used again (Arm erratum 3786926):
 // flashes, stripes, missing parts. Chrome avoids it from version 161 on. Until then, draw to a texture of our own that stays
-// alive and copy it to the canvas, whose view would otherwise be a new one every frame.
-const mali = adapter.info?.vendor === 'arm', shown = new Map(); let front = null, drawn = '';
-ctx.configure({ device, format, alphaMode: 'opaque', usage: mali ? GPUTextureUsage.COPY_DST : GPUTextureUsage.RENDER_ATTACHMENT });
+// alive and copy it to the canvas, whose view would otherwise be a new one every frame. 'opaque' would also cost a view per frame:
+// Chrome then runs its own pass over the canvas to set alpha to 1. The last shader already writes 1, so 'premultiplied' looks the same.
+const mali = adapter.info?.vendor === 'arm', shown = new Map(); let front = null, drawn = '', info = false;
+ctx.configure({ device, format, alphaMode: mali ? 'premultiplied' : 'opaque', usage: mali ? GPUTextureUsage.COPY_DST : GPUTextureUsage.RENDER_ATTACHMENT });
 const present = e => e.copyTextureToTexture({ texture: front.tex }, { texture: ctx.getCurrentTexture() }, [front.tex.width, front.tex.height]);
 const R = await createRenderer(device, format, tier, async (t, text) => { $('bar').style.transform = `scaleX(${t})`; if (text) $('msg').textContent = text; await new Promise(r => setTimeout(r)); }, mali);
 if (gpuErr) return fail('繪圖程式啟動失敗', gpuErr.slice(0, 300));
@@ -32,11 +33,12 @@ if (gpuErr) return fail('繪圖程式啟動失敗', gpuErr.slice(0, 300));
 const cam = new Float64Array(8), goal = new Float64Array(8), from = new Float64Array(8), look = new Float64Array(6), sway = new Float64Array(3); // look: yaw, pitch, zoom, and their targets
 let shot = 0, blend = 1;
 const aspect = () => innerWidth > 0 && innerHeight > 0 ? innerWidth / innerHeight : 16 / 9; // a hidden page can report 0 x 0
+const label = () => { info = false; $('name').textContent = `${shot + 1}／${SHOTS.length}　${SHOTS[shot][0]}`; };
 const setShot = i => {
   shot = (i + SHOTS.length) % SHOTS.length; shotCam(shot, goal, aspect()); blend = 0;
   // Start from the view on screen: the look-around is now part of it, the idle sway is added again every frame.
   from.set(cam); from[0] -= sway[0]; from[3] -= sway[1]; from[4] -= sway[2]; look.fill(0);
-  $('name').textContent = `${shot + 1}／${SHOTS.length}　${SHOTS[shot][0]}`;
+  label();
 };
 shotCam(0, goal, aspect()); cam.set(goal); setShot(0); blend = 1;
 
@@ -80,8 +82,7 @@ const toggleUi = () => document.body.classList.toggle('clean');
 $('prev').onclick = () => setShot(shot - 1); $('next').onclick = () => setShot(shot + 1); $('hide').onclick = toggleUi; $('show').onclick = toggleUi;
 $('tier').textContent = `畫質：${tier.name}`;
 // For bug reports: tap the FPS number to see the graphics chip and the size drawn, tap again for the name of the view.
-const label = () => { $('name').textContent = `${shot + 1}／${SHOTS.length}　${SHOTS[shot][0]}`; };
-$('fps').onclick = () => { const i = adapter.info || {}, t = [i.vendor, i.architecture, i.device, i.description, drawn].filter(Boolean).join(' '); if ($('name').textContent === t) label(); else $('name').textContent = t; };
+$('fps').onclick = () => { const i = adapter.info || {}; if (info) return label(); info = true; $('name').textContent = [i.vendor, i.architecture, i.device, i.description, drawn].filter(Boolean).join(' '); };
 $('tier').onclick = () => { store.set('tier', (tierN + 1) % 3); store.set('loading', '0'); location.reload(); };
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') setShot(shot + 1); else if (e.key === 'ArrowLeft') setShot(shot - 1); else if (e.key === 'h' || e.key === 'H') toggleUi(); else if (e.key >= '1' && e.key <= '6') setShot(+e.key - 1); });
 
