@@ -100,3 +100,41 @@ const meshBuilder = () => {
     done() { return { v: new Float32Array(v), ix: new Uint32Array(ix) }; },
   };
 };
+
+// Instances are sorted into square cells so that off-screen cells can be skipped.
+const CELL = 8;
+const toCells = (list, stride) => {
+  const m = new Map();
+  for (const it of list) { const k = Math.floor(it[0] / CELL) + ',' + Math.floor(it[2] / CELL); (m.get(k) || m.set(k, []).get(k)).push(it); }
+  const data = new Float32Array(list.length * stride), cells = []; let n = 0;
+  for (const [k, a] of m) {
+    const [cx, cz] = k.split(',').map(Number), first = n;
+    for (const it of a) data.set(it, stride * n++);
+    cells.push([(cx + .5) * CELL, (cz + .5) * CELL, first, a.length]);
+  }
+  cells.sort((a, b) => Math.hypot(a[0], a[1] - 5) - Math.hypot(b[0], b[1] - 5));
+  return { data, n, cells: new Float32Array(cells.flat()), count: cells.length };
+};
+
+// Cloud tops in km over an 80 x 80 km square, as half floats (r = top height). `banks(bank, R)` places the cloud banks.
+const cloudMap = (n, banks) => {
+  const R = rng(91), o = new Uint16Array(n * n * 4), domes = [];
+  const bank = (az, dist, w, h, k) => {
+    const cx = Math.sin(az) * dist, cz = -Math.cos(az) * dist, rx = Math.cos(az), rz = Math.sin(az);
+    for (let i = 0; i < k; i++) { const u = R() * 2 - 1, v = (R() - .5) * w * .7, s = (1 - u * u * .85), r = w * (.16 + .2 * R()) * (.55 + .6 * s); domes.push([cx + rx * u * w + Math.sin(az) * v, cz + rz * u * w - Math.cos(az) * v, r, h * (.3 + .7 * R()) * s]); }
+  };
+  banks(bank, R);
+  const top = new Float32Array(n * n), px = v => (v / 80 + .5) * n - .5;
+  for (const [cx, cz, r, h] of domes)
+    for (let j = Math.max(0, Math.ceil(px(cz - r))); j <= Math.min(n - 1, px(cz + r)); j++) for (let i = Math.max(0, Math.ceil(px(cx - r))); i <= Math.min(n - 1, px(cx + r)); i++) {
+      const q = ((((i + .5) / n - .5) * 80 - cx) ** 2 + (((j + .5) / n - .5) * 80 - cz) ** 2) / (r * r);
+      if (q < 1) top[j * n + i] = Math.max(top[j * n + i], h * Math.sqrt(1 - q));
+    }
+  for (let i = 0; i < n * n; i++) { o[i * 4] = toHalf(top[i]); o[i * 4 + 3] = 0x3c00; }
+  return o;
+};
+
+// Index lists of the instanced plants, see GRASS and FLOWER in shaders.js.
+const quadIx = (count, verts, pattern, base = 0) => { const a = []; for (let i = 0; i < count; i++) for (const p of pattern) a.push(base + i * verts + p); return a; };
+const GRASS_IX = new Uint16Array([...quadIx(4, 5, [0, 1, 2, 2, 1, 3, 2, 3, 4]), 0, 0]);
+const FLOWER_IX = new Uint16Array([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, ...quadIx(12, 4, [0, 1, 2, 2, 1, 3], 8), 56, 57, 58, 58, 57, 59]);
