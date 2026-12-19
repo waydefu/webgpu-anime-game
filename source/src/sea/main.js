@@ -103,8 +103,8 @@ const canWalk = () => P.mode === 'walk' || P.mode === 'shoot';
 const drop = () => { stick.fill(0); $('knob').style.transform = ''; show('stick', false); };
 canvas.addEventListener('pointerdown', e => {
   if (e.button) return; canvas.setPointerCapture(e.pointerId);
-  // A second finger while the first has hardly moved is a pinch, wherever the two are.
-  const zooming = P.mode === 'shoot' && ptr.size === 1 && [...ptr.values()][0].far < 12; if (zooming) for (const p of ptr.values()) if (p.walk) { p.walk = false; drop(); }
+  // A second finger close to a first that has hardly moved is a pinch. Two thumbs are further apart: one walks, one aims.
+  const zooming = P.mode === 'shoot' && ptr.size === 1 && [...ptr.values()].every(p => p.far < 12 && Math.hypot(p.x - e.clientX, p.y - e.clientY) < 220); if (zooming) for (const p of ptr.values()) if (p.walk) { p.walk = false; drop(); }
   const w = !zooming && e.pointerType !== 'mouse' && canWalk() && e.clientX < innerWidth * .42 && ![...ptr.values()].some(p => p.walk); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, walk: w, far: 0 }); pinch = 0; if (w) { $('stick').style.transform = `translate(${e.clientX - 56}px,${e.clientY - 56}px)`; show('stick', true); }
 });
 canvas.addEventListener('pointermove', e => {
