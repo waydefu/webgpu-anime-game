@@ -36,8 +36,11 @@ const setShot = i => {
 shotCam(0, goal, aspect()); cam.set(goal); setShot(0); blend = 1;
 
 // Render resolution follows the frame rate: shrink when slow, grow back carefully.
-let scale = +(store.get('scale' + tierN) || 1), slow = 0, fast = 0, wait = 60;
-let before = 0, undo = 0, hold = 240, top = 1; // frame time and scale before a run of cuts, pause after a useless run, highest scale worth trying
+let scale = +(store.get('scale' + tierN) || 1), slow = 0, fast = 0, wait = 60, top = 1, patience = 120; // top: highest scale worth trying; patience: calm checks before trying above it
+// How fast the screen itself runs: measured on a few frames without drawing, because it can be 50 Hz or capped at 30 FPS.
+const gaps = new Float64Array(9); let probe = 0, pace = 0, paceAt = -1e9, seen = 0;
+const setScale = v => { scale = v; slow = fast = 0; wait = 40; store.set('scale' + tierN, v); fit(); };
+const cut = () => { top = Math.max(.5, scale * .95); setScale(Math.max(.5, scale * (seen > pace * 1.6 ? .8 : .9))); };
 const fit = () => {
   const d = Math.min(devicePixelRatio || 1, 3), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -61,11 +64,16 @@ $('tier').textContent = `畫質：${tier.name}`;
 $('tier').onclick = () => { store.set('tier', (tierN + 1) % 3); store.set('loading', '0'); location.reload(); };
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') setShot(shot + 1); else if (e.key === 'ArrowLeft') setShot(shot - 1); else if (e.key === 'h' || e.key === 'H') toggleUi(); else if (e.key >= '1' && e.key <= '6') setShot(+e.key - 1); });
 
-let last = 0, time = 12, acc = 0, frames = 0, loaded = false;
+let last = 0, time = 12, acc = 0, frames = 0, worst = 0, loaded = false;
 const tick = now => {
   requestAnimationFrame(tick);
-  const ms = now - last; last = now; if (ms > 1000 || ms <= 0) return; const dt = Math.min(ms, 100) / 1000; // over a second: the page was in the background
-  time += dt;
+  const ms = now - last; last = now; if (ms > 1000 || ms <= 0) return; // over a second: the page was in the background
+  if (probe > 0) {
+    if (probe <= gaps.length) gaps[probe - 1] = ms;
+    if (--probe === 0) { pace = gaps.sort()[gaps.length >> 1]; paceAt = now; if (seen > Math.max(18.5, pace * 1.12)) { patience = Math.min(patience * 2, 4000); cut(); } else slow = 0; }
+    return;
+  }
+  const dt = Math.min(ms, 100) / 1000; time += dt;
   if (blend < 1) blend = Math.min(1, blend + dt / 2.2);
   const b = blend * blend * (3 - 2 * blend), e = 1 - Math.exp(-dt * 7);
   for (let i = 0; i < 3; i++) look[i] += (look[i + 3] - look[i]) * e;
@@ -77,17 +85,15 @@ const tick = now => {
   R.frame(ctx.getCurrentTexture().createView(), cam);
   if (!loaded) { loaded = true; store.set('loading', '0'); $('load').classList.add('gone'); document.body.classList.add('ready'); }
 
-  acc += ms; frames++;
+  acc += ms; frames++; worst = Math.max(worst, ms);
   if (acc >= 500) {
-    const avg = acc / frames; $('fps').textContent = `${Math.round(1000 / avg)} FPS`; acc = frames = 0;
+    $('fps').textContent = `${Math.round(1000 * frames / acc)} FPS`;
+    seen = frames > 1 ? (acc - worst) / (frames - 1) : acc; acc = frames = worst = 0; // one hitch does not count
     if (wait > 0) { wait -= 20; return; }
-    const set = (v, pause) => { scale = v; slow = fast = 0; wait = pause; if (!before) store.set('scale' + tierN, v); fit(); };
-    if (avg > 18.5) { slow++; fast = 0; } else { slow = 0; fast++; }
-    if (slow >= 2 && scale > .5) { if (!before) { before = avg; undo = scale; } set(Math.max(.5, scale * (avg > 28 ? .8 : .9)), 40); }
-    // At the lowest scale and still no faster: the screen or the browser sets the pace, so give the resolution back.
-    else if (slow >= 2 && before) { const same = avg > before * .9; before = 0; if (same) { set(undo, hold); hold = Math.min(hold * 4, 1e5); } else { top = scale; set(scale, 40); } }
-    else if (fast >= 2 && before) { before = 0; top = Math.max(scale, undo * .95); set(scale, 40); fast = -20; }
-    else if (fast >= 24 && scale < top) set(Math.min(top, scale * 1.06), 40);
+    if (seen > (now - paceAt < 120000 ? Math.max(18.5, pace * 1.12) : 18.5)) { slow++; fast = 0; } else { slow = 0; fast++; }
+    if (slow >= 2 && scale > .5) { if (now - paceAt < 6000) cut(); else probe = gaps.length + 3; }
+    else if (fast >= 24 && scale < top) setScale(Math.min(top, scale * 1.06));
+    else if (fast >= patience && top < 1) top = 1;
   }
 };
 requestAnimationFrame(tick);
