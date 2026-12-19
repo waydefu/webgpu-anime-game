@@ -22,7 +22,7 @@ const canvas = $('c'), ctx = canvas.getContext('webgpu'), format = navigator.gpu
 // Arm Mali drivers before r52p0 mix up render targets when the handle of a deleted view is used again (Arm erratum 3786926):
 // flashes, stripes, missing parts. Chrome avoids it from version 161 on. Until then, draw to a texture of our own that stays
 // alive and copy it to the canvas, whose view would otherwise be a new one every frame.
-const mali = adapter.info?.vendor === 'arm', shown = new Map(); let front = null;
+const mali = adapter.info?.vendor === 'arm', shown = new Map(); let front = null, drawn = '';
 ctx.configure({ device, format, alphaMode: 'opaque', usage: mali ? GPUTextureUsage.COPY_DST : GPUTextureUsage.RENDER_ATTACHMENT });
 const present = e => e.copyTextureToTexture({ texture: front.tex }, { texture: ctx.getCurrentTexture() }, [front.tex.width, front.tex.height]);
 const R = await createRenderer(device, format, tier, async (t, text) => { $('bar').style.transform = `scaleX(${t})`; if (text) $('msg').textContent = text; await new Promise(r => setTimeout(r)); }, mali);
@@ -61,7 +61,8 @@ const fit = () => {
     front = shown.get(key);
   }
   // Every size keeps its own set of targets on Mali, so only three steps are used there.
-  const k = Math.min(1, Math.sqrt(tier.maxPix / (w * h))) * (!mali || scale === 1 ? scale : scale >= .75 ? .75 : .5); R.resize(Math.max(2, Math.round(w * k / 2) * 2), Math.max(2, Math.round(h * k / 2) * 2));
+  const k = Math.min(1, Math.sqrt(tier.maxPix / (w * h))) * (!mali || scale === 1 ? scale : scale >= .75 ? .75 : .5); const rw = Math.max(2, Math.round(w * k / 2) * 2), rh = Math.max(2, Math.round(h * k / 2) * 2);
+  R.resize(rw, rh); drawn = rw + 'x' + rh;
 };
 addEventListener('resize', () => { fit(); shotCam(shot, goal, aspect()); }); fit();
 
@@ -78,8 +79,9 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); look[5] = clamp(look
 const toggleUi = () => document.body.classList.toggle('clean');
 $('prev').onclick = () => setShot(shot - 1); $('next').onclick = () => setShot(shot + 1); $('hide').onclick = toggleUi; $('show').onclick = toggleUi;
 $('tier').textContent = `畫質：${tier.name}`;
-// For bug reports: tap the FPS number to see which graphics chip this is.
-$('fps').onclick = () => { const i = adapter.info || {}; $('name').textContent = [i.vendor, i.architecture, i.device, i.description, `${canvas.width}x${canvas.height}`, `${Math.round(scale * 100)}%`].filter(Boolean).join(' '); };
+// For bug reports: tap the FPS number to see the graphics chip and the size drawn, tap again for the name of the view.
+const label = () => { $('name').textContent = `${shot + 1}／${SHOTS.length}　${SHOTS[shot][0]}`; };
+$('fps').onclick = () => { const i = adapter.info || {}, t = [i.vendor, i.architecture, i.device, i.description, drawn].filter(Boolean).join(' '); if ($('name').textContent === t) label(); else $('name').textContent = t; };
 $('tier').onclick = () => { store.set('tier', (tierN + 1) % 3); store.set('loading', '0'); location.reload(); };
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') setShot(shot + 1); else if (e.key === 'ArrowLeft') setShot(shot - 1); else if (e.key === 'h' || e.key === 'H') toggleUi(); else if (e.key >= '1' && e.key <= '6') setShot(+e.key - 1); });
 
