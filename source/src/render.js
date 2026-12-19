@@ -5,7 +5,8 @@ const FLOAT_LAYOUT = (attrs, step) => {
   return { arrayStride: o, stepMode: step, attributes: a };
 };
 
-const createRenderer = async (device, outFormat, tier, progress = async () => {}) => {
+// keepViews: never delete a view that was drawn to. See `mali` in main.js.
+const createRenderer = async (device, outFormat, tier, progress = async () => {}, keepViews = false) => {
   const U = GPUTextureUsage, BU = GPUBufferUsage, VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, FR = GPUShaderStage.FRAGMENT;
   const buf = (data, usage) => { const b = device.createBuffer({ size: (data.byteLength + 3) & ~3, usage: usage | BU.COPY_DST }); device.queue.writeBuffer(b, 0, data); return b; };
   const tex = (w, h, format, usage, extra = {}) => device.createTexture({ size: [w, h, 1], format, usage, ...extra });
@@ -71,30 +72,31 @@ const createRenderer = async (device, outFormat, tier, progress = async () => {}
   const sunR = norm(cross(SUN, [0, 1, 0])), sunU = cross(sunR, SUN), sunF = SUN.map(x => -x);
   mat.ortho(uni, 16, sunR, sunU, sunF, [-1.5, 1.5, 1], 17, 11, 40);
   uni.set(SUN, 48); device.queue.writeBuffer(uMain, 0, uni);
-  const shadowT = tex(tier.shadow, tier.shadow, DEPTH, U.RENDER_ATTACHMENT | U.TEXTURE_BINDING);
+  const shadowT = tex(tier.shadow, tier.shadow, DEPTH, U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), shadowV = shadowT.createView();
   {
-    const e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowT.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+    const e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowV, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
     p.setBindGroup(0, gMain); p.setPipeline(sBark); p.setVertexBuffer(0, bBark); p.setIndexBuffer(iBark, 'uint32'); p.drawIndexed(nBark);
     p.setPipeline(sLeaf); p.setVertexBuffer(0, bLeaf); p.setIndexBuffer(iLeaf, 'uint16'); p.drawIndexed(18, nLeaf); p.end(); device.queue.submit([e.finish()]);
   }
   await progress(.35, '畫雲');
   const gBake = group(lBake, [sRepeat, sClamp, upload(buildCloudMap(512), 512, 'rgba16float', 8), upload(noise3D(64), 64, 'rgba8unorm', 4, true), noise]);
-  const cloudT = tex(tier.cloud, tier.cloud * .21 | 0, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), panoT = tex(4096, 512, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING);
+  const cloudT = tex(tier.cloud, tier.cloud * .21 | 0, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), panoT = tex(4096, 512, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), cloudV = cloudT.createView(), panoV = panoT.createView();
   // The cloud bake is cut into strips so that no single submit runs long enough to trip a driver watchdog.
   const strips = 16;
   for (let i = 0; i <= strips; i++) {
-    const t = i < strips ? cloudT : panoT, e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: t.createView(), loadOp: i % strips ? 'load' : 'clear', storeOp: 'store' }] });
+    const t = i < strips ? cloudT : panoT, e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: i < strips ? cloudV : panoV, loadOp: i % strips ? 'load' : 'clear', storeOp: 'store' }] });
     p.setBindGroup(0, gMain); p.setBindGroup(1, gBake); p.setPipeline(i < strips ? bCloud : bPano);
     if (i < strips) { const a = Math.floor(t.width * i / strips), b = Math.floor(t.width * (i + 1) / strips); p.setScissorRect(a, 0, b - a, t.height); }
     p.draw(3); p.end(); device.queue.submit([e.finish()]); await device.queue.onSubmittedWorkDone(); await progress(.35 + .6 * i / strips, '畫雲');
   }
-  const gScene = group(lScene, [sRepeat, sClamp, sCmp, shadowT.createView(), cloudT.createView(), panoT.createView(), noise, shore]);
+  const gScene = group(lScene, [sRepeat, sClamp, sCmp, shadowV, cloudV, panoV, noise, shore]);
 
   // Render targets, recreated when the size changes ------------------------------
-  let W = 0, H = 0, R = null;
+  let W = 0, H = 0, R = null; const kept = new Map();
   const resize = (w, h) => {
     if (w === W && h === H) return; W = w; H = h;
-    if (R) for (const t of R.all) t.destroy();
+    const old = kept.get(w + 'x' + h); if (old) { R = old; return; }
+    if (!keepViews || kept.size > 5) { for (const s of keepViews ? kept.values() : R ? [R] : []) for (const t of s.all) t.destroy(); kept.clear(); }
     const all = [], mk = (a, b, f, samples = 1, u = U.RENDER_ATTACHMENT | U.TEXTURE_BINDING) => { const t = tex(Math.max(1, a | 0), Math.max(1, b | 0), f, u, { sampleCount: samples }); all.push(t); return t.createView(); };
     const color = mk(w, h, HDR), ms = S > 1 ? mk(w, h, HDR, S, U.RENDER_ATTACHMENT) : null, depth = mk(w, h, DEPTH, S, U.RENDER_ATTACHMENT);
     const mir = mk(w / 2, h / 2, HDR), mirD = mk(w / 2, h / 2, DEPTH, 1, U.RENDER_ATTACHMENT), half = mk(w / 2, h / 2, HDR), dof = mk(w / 2, h / 2, HDR), rays = mk(w / 4, h / 4, HDR);
@@ -108,6 +110,7 @@ const createRenderer = async (device, outFormat, tier, progress = async () => {}
         ...bl.slice(1).map((v, i) => [att(v), qDown, pg(bl[i])]), ...bl.slice(0, -1).map((v, i) => [att(v, 'load'), qUp, pg(bl[i + 1])]).reverse(), [att(rays), qRays, pg(half, color)]],
       final: pg(color, dof, bl[0], rays),
     };
+    if (keepViews) kept.set(w + 'x' + h, R);
   };
 
   // Per-frame state lives in preallocated arrays.
