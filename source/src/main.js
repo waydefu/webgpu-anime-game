@@ -67,6 +67,8 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); look[5] = clamp(look
 const toggleUi = () => document.body.classList.toggle('clean');
 $('prev').onclick = () => setShot(shot - 1); $('next').onclick = () => setShot(shot + 1); $('hide').onclick = toggleUi; $('show').onclick = toggleUi;
 $('tier').textContent = `畫質：${tier.name}`;
+// For bug reports: tap the FPS number to see which graphics chip this is.
+$('fps').onclick = () => { const i = adapter.info || {}; $('name').textContent = [i.vendor, i.architecture, i.device, i.description, `${canvas.width}x${canvas.height}`, `${Math.round(scale * 100)}%`].filter(Boolean).join(' '); };
 $('tier').onclick = () => { store.set('tier', (tierN + 1) % 3); store.set('loading', '0'); location.reload(); };
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') setShot(shot + 1); else if (e.key === 'ArrowLeft') setShot(shot - 1); else if (e.key === 'h' || e.key === 'H') toggleUi(); else if (e.key >= '1' && e.key <= '6') setShot(+e.key - 1); });
 
