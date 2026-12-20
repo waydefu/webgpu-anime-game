@@ -52,8 +52,10 @@ npm run build
 
 - 畫面或操作問題請開 [Issue](https://github.com/waydefu/webgpu-anime-game/issues/new/choose)，附裝置、瀏覽器版本、畫質等級與截圖。
 - 歡迎 PR。改 `source/` 之後請執行 `npm run build`，把重新產生的 `index.html` 與 `lake.html` 一起提交。
-- 請維持這個專案的做法：不用遊戲引擎，不放圖片、模型或音檔。
+- 請維持這個專案的做法：不用遊戲引擎，不放圖片、模型或音檔。唯一的例外是車站上的人物光莉（`assets/hikari.bin`）。
 
 ## 授權
 
 [MIT](LICENSE)。部分程式取自 [Noniv/abyssal-garden](https://github.com/Noniv/abyssal-garden)（MIT），範圍與原授權見 [NOTICE.md](NOTICE.md)。
+
+例外：`assets/hikari.bin` 不屬於 MIT。人物模型是 VRoid Hub「光莉」（作者 あわ）；走路動作改自 Bandai Namco Research Motion Dataset，授權 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，所以含這個檔案的遊戲不能商用。詳見 [NOTICE.md](NOTICE.md)。
