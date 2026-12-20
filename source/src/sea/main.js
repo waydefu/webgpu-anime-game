@@ -17,12 +17,14 @@ const SOLID = [[.33, 1.36, 3.57, 2.10], [-7.3, 3.1, -5.3, 3.2], [-8.98, 3.5, -8.
 const HER = [-4.6, DECK, 2.7, .25]; let met = false;
 fetch('assets/hikari.bin').then(r => r.ok ? r.arrayBuffer() : null).then(async data => {
   if (!data) return; await R.world.figure(data, async bytes => ({ image: await createImageBitmap(new Blob([bytes], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) }));
-  SOLID.push([HER[0] - .12, HER[2] - .12, HER[0] + .12, HER[2] + .12]); met = true;
+  met = true;
 }).catch(e => console.warn('figure not loaded', e));
 const canStand = (x, z) => {
   if (P.inTrain) { const lx = x - S.train, lz = z - RAIL_Z; return lx > -5.5 && lx < 4.8 && Math.abs(lz) < .42 || S.door > .8 && DOORS.some(d => Math.abs(lx - d) < .26) && lz > 0 && z < .4; }
   const r = .24, lx = x - S.station;
-  return FREE.some(f => lx > f[0] && lx < f[2] && z > f[1] && z < f[3]) && !SOLID.some(f => lx > f[0] - r && lx < f[2] + r && z > f[1] - r && z < f[3] + r);
+  // She is in the way wherever she stands now; a player she has walked into may still step out, never further in.
+  const her = met && R.world.her, at = her ? her.out.at : [0, 0], inHer = (x, z) => her && Math.abs(x - HER[0] - at[0]) < .12 + r && Math.abs(z - HER[2] - at[1]) < .12 + r;
+  return FREE.some(f => lx > f[0] && lx < f[2] && z > f[1] && z < f[3]) && !SOLID.some(f => lx > f[0] - r && lx < f[2] + r && z > f[1] - r && z < f[3] + r) && !(inHer(lx, z) && !inHer(P.x - S.station, P.z));
 };
 
 // Dialogue -------------------------------------------------------------------
@@ -192,6 +194,7 @@ startLoop((dt, time) => {
   wasMode = M; cam[5] = fov; cam[1] += rock * (Math.sin(time * 17) * .0016 + Math.sin(time * 6.1) * .0026); cam[3] += rock * Math.sin(time * 1.3) * .0020; cam[4] += rock * Math.sin(time * 7.7) * .0009;
 
   if (met) for (let i = 0; i < 4; i++) S.her[i] = HER[i] + (i ? 0 : S.station);
+  if (met && R.world.her) R.world.her.meet(dt, M === 'walk' && !P.inTrain ? [P.x - S.station - HER[0], P.z - HER[2]] : null);
   // Light: the shadow map follows the place that matters.
   const inside = seated || P.inTrain; S.reach = inside ? 8 : 13; S.focus[0] = inside ? S.train - 1 : P.x + Math.sin(P.yaw) * 4; S.focus[1] = inside ? 7 : 6.4; S.focus[2] = inside ? RAIL_Z : clamp(P.z - Math.cos(P.yaw) * 4, -1, 7); if (M === 'end') { S.focus[0] = S.station; S.focus[2] = 1; }
   sound.mix(inside ? 1 - .6 * S.door : 0, S.speed, S.train - P.x, P.yaw, P.x - S.station, P.z, S.wind, S.bell, time, dt);

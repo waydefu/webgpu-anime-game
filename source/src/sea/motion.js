@@ -1,6 +1,6 @@
 // How the figure moves. Numbers only: no GPU, no DOM, so tools/figure-check.mjs can measure it.
 // Every number is marked: [M] measured in a study, [V] counted from a published game or film, [D] derived from one of them, [F] chosen by feel because nothing was found.
-// The sources are listed in the project's table of evidence, section numbers in brackets.
+// Section numbers in brackets group the numbers by subject; the studies themselves are cited in the comments where a number is used.
 const FIG_SCALE = 1.11; // 150 cm barefoot, without the hat: the soles of the feet are 3 cm above the soles of the shoes, which are at 0
 const windSpeed = w => 2.7 + 2.8 * w;   // [D] (7) m/s: sea breeze 3.6 on average, gusts 5.4
 const qMul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -98,6 +98,23 @@ const createMotion = (joints, seed = 11, moves = null) => {
   // To a place (metres from where she began, axes of the world), facing `face` at the end. `back`: without turning round.
   // The path is planned in the next update, when the way she faces is known.
   let wish = null, segs = []; const go = (...to) => { if (plan || stepping || wish || segs.length) return false; wish = to; return true; };
+  // Meeting (8) ------------------------------------------------------------------
+  // [F] all of it, chosen with the player: the first time the player comes within 4 m on foot, she walks to the edge of the platform
+  // on the side of the sea, away from the player (about 3 m, six steps), looks out for 2.5 s, then turns to the player if they are within 6 m.
+  // [F] She stops on the way if the player is ahead of her within 1.4 m, or anywhere within .7 m: slowing down takes her about .6 m more. The two places are clear of the benches.
+  const EDGES = [[-2.5, -1.9], [3.0, -1.9]];
+  let meetS = 0, meetT = 0, meetTo = null;
+  // p: the player's feet, metres from where she began (world axes), or null when the player is not on foot at the station.
+  const meet = (dt, p) => {
+    if (!p) return meetS; const far = Math.hypot(p[0] - root.x, p[1] - root.z), busy = plan || stepping || wish || segs.length;
+    if (meetS === 0) { meetTo = EDGES[p[0] > root.x ? 0 : 1]; if (far < 4 && go(...meetTo, Math.PI)) meetS = 1; }
+    else if (meetS === 1) {
+      const ahead = (p[0] - root.x) * (meetTo[0] - root.x) + (p[1] - root.z) * (meetTo[1] - root.z) > 0;
+      if (plan && plan.walk && (far < .7 || far < 1.4 && ahead)) halt(); if (!busy) { meetS = 2; meetT = 0; }
+    }
+    else if (meetS === 2) { meetT += dt; if (meetT > 2.5 && far < 6 && go(root.x, root.z, Math.atan2(p[0] - root.x, p[1] - root.z))) meetS = 3; }
+    return meetS;
+  };
   // Further than a step, forwards: turn on the spot, walk the recorded walk, then turn to `face`.
   const start = (x, z, face, back) => {
     const dx = x - root.x, dz = z - root.z, d = Math.hypot(dx, dz); if (!W || back || d < .3) return depart(x, z, face, back);
@@ -311,5 +328,5 @@ const createMotion = (joints, seed = 11, moves = null) => {
     panels.forEach((p, i) => { const a = p.d.map(x => x / PANEL), l = Math.hypot(...a), k = l > 1e-6 ? MOST * Math.tanh(l / MOST) / l : 1; skin[o + 4 + i * 4] = a[0] * k; skin[o + 5 + i * 4] = a[1] * k; }); skin[o + 6] = out.blush; out.at[0] = root.x; out.at[1] = root.z; out.at[2] = yaw; out.pace = root.v; out.walking = stepping || !!plan || segs.length > 0;
     return out;
   };
-  return { update, out, joint: name => pw[id[name]], turn: name => rw[id[name]], go, halt, act: doAct, smile: (kind = 'small') => { asked = kind; known = true; }, tilt: (to = 1) => { tiltT = 0; tiltTo = to; tilted = T; } };
+  return { update, out, joint: name => pw[id[name]], turn: name => rw[id[name]], go, halt, meet, act: doAct, smile: (kind = 'small') => { asked = kind; known = true; }, tilt: (to = 1) => { tiltT = 0; tiltTo = to; tilted = T; } };
 };

@@ -5,7 +5,7 @@ const F = 6.22, D = 6.15, Z = -1.75, bench = [.95, D + .436, 1.58];
 const spot = (world, t, o = {}) => Object.assign(world.state, { station: 0, train: t, speed: 0, door: 0, focus: [0, 6, 1], reach: 13, bag: bench, bagOn: true }, o);
 const ride = world => spot(world, 70, { speed: 12, focus: [69, 7, Z], reach: 8, bag: [70 - 3, F + .475, Z - .86] });
 const HERE = { her: [-4.6, D, 2.7, .25], focus: [-4.6, 6.8, 2.7], reach: 8 };
-let fired = 0;
+let fired = 0, meetAt = 0;
 const cues = (t, w, list) => { if (!t) fired = 0; while (w.her && fired < list.length && t >= list[fired][0] && list[fired][1](w.her) !== false) fired++; }; // a cue she cannot take yet is tried again next frame
 const near = (c, w, her, o, at, fov) => { const p = w.her ? w.her.out.at : [0, 0], x = her[0] + p[0], z = her[2] + p[1]; spot(w, 900, { her, focus: [x, 6.8, z], reach: 8 }); look(c, [x + o[0], D + o[1], z + o[2]], [x, D + at, z], fov); };
 export const views = {
@@ -58,6 +58,13 @@ export const views = {
     const her = [-4.6, D, 2.75, .2], cut = (...a) => near(c, w, her, ...a);
     if (t < 9) cut([.30, 1.47, 1.2], 1.36, 34); else if (t < 12.9) cut([.65, 1.45, 2.6], .82, 40); else if (t < 17.9) cut([.5, 1.15, 3.0], .74, 40); else if (t < 22.3) cut([2.7, 1.25, .6], .76, 42); else if (t < 28.3) cut([-2.5, 1.35, 1.6], .76, 42); else cut([.45, 1.4, 2.7], .8, 40);
     cues(t, w, [[4.6, m => m.smile('big')], [10, m => m.tilt(1)], [13, m => m.go(4.2, 0)], [22.5, m => m.go(0, 0, .2)], [31, m => m.smile('small')]]);
+  },
+  // For films: what the player sees on first coming near her (motion.js, Meeting). The player walks in from along the platform and stops.
+  meet: (c, w, _, t = 0) => {
+    const her = HERE.her, a = Math.min(1, t / 4.2), px = her[0] + 6 - 3.6 * a * a * (3 - 2 * a), pz = .7 + .5 * a, p = w.her ? w.her.out.at : [0, 0];
+    spot(w, 900, { her, focus: [her[0] + p[0], 6.8, her[2] + p[1]], reach: 8 });
+    if (w.her) w.her.meet(t ? t - meetAt : 0, [px - her[0], pz - her[2]]); meetAt = t;
+    look(c, [px, D + 1.54, pz], [her[0] + p[0], D + 1.15, her[2] + p[1]], 50);
   },
   train: (c, w) => { spot(w, 6.6, { ...HERE, door: 1, her: [1.2, D, 1.0, .5] }); look(c, [3.2, D + 1.54, 4.6], [1.6, D + 1.0, .2], 56); },
 };
