@@ -1,6 +1,6 @@
 # Puts a walk recorded from a real person onto Hikari and stores it in the header of her file.
-#   python3 tools/moves-pack.py local/hikari.bin local/動作檔/1-dataset-1_walk_feminine_001.bvh
-# The recording: Bandai Namco Research Motion Dataset 1, "walk, feminine", take 1 (CC BY-NC 4.0).
+#   python3 tools/moves-pack.py local/hikari.bin local/動作檔/2-dataset-2_walk_normal_004.bvh
+# The recording in use: Bandai Namco Research Motion Dataset 2, "walk, normal", take 4 (CC BY-NC 4.0).
 # One whole cycle (two steps) is cut out where it loops best, the forward travel is taken out,
 # every bone is turned the way the actor's was, and the feet are put down on Hikari's own ground.
 import sys, json, struct, math
