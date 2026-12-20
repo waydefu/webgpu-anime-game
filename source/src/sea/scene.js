@@ -16,9 +16,9 @@ const createScene = async K => {
     scene(mProp, vProp), scene(mProp, vProp, { fs: 'glass', blend: see, write: false }), scene(mod(SCENE + LAND), vLand),
     scene(mod(SCENE + GRASS), vb4), scene(mod(SCENE + FLOWER), vb4), scene(mod(SCENE + LEAF), vb4), scene(mod(SCENE + SEA), []), scene(mod(SCENE + GULL), []), scene(mod(SCENE + FLUFF), [], { topology: 'triangle-strip', blend: see, write: false }), depthOnly(sProp, vProp)]);
 
-  // Placement slots: 0 origin, 1-5 tiles of the coast, 6 station, 7 and 8 the two cars, 9 suitcase, 10 and 11 the boats, 12 how far the wind has blown.
-  const TILES = 5, ST = 6, CARS = 7, BAG = 9, BOATS = 10, AIR = 12, MOTES = [60, 110, 170][TIERS.indexOf(tier)];
-  const state = { train: 0, speed: 0, door: 0, bell: 0, wind: 0, station: 0, bag: [0, -50, 0], bagOn: true, focus: [0, 0, 0], reach: 13 };
+  // Placement slots: 0 origin, 1-5 tiles of the coast, 6 station, 7 and 8 the two cars, 9 suitcase, 10 and 11 the boats, 12 how far the wind has blown, 13 the figure.
+  const TILES = 5, ST = 6, CARS = 7, BAG = 9, BOATS = 10, AIR = 12, HER = 13, MOTES = [60, 110, 170][TIERS.indexOf(tier)];
+  const state = { her: [0, -50, 0, 0], train: 0, speed: 0, door: 0, bell: 0, wind: 0, station: 0, bag: [0, -50, 0], bagOn: true, focus: [0, 0, 0], reach: 13 };
   const sunR = norm(cross(SUN, [0, 1, 0])), sunU = cross(sunR, SUN), sunF = SUN.map(x => -x), mid = [0, 0, 0];
   const place = (i, x, y, z, w = 1) => { off[i * 4] = x; off[i * 4 + 1] = y; off[i * 4 + 2] = z; off[i * 4 + 3] = w; };
   // The shadow map covers a box round `focus`, moved in whole texels so that edges do not crawl.
@@ -27,6 +27,7 @@ const createScene = async K => {
     for (let k = 0; k < 3; k++) mid[k] = f[k] + sunR[k] * a + sunU[k] * b; mat.ortho(uni, 16, sunR, sunU, sunF, mid, s, s, 45);
   };
   const draw = (p, m) => { p.setVertexBuffer(0, m.v); p.setIndexBuffer(m.ix, 'uint32'); p.drawIndexed(m.n); };
+  let fig = null, herT = 0, herOn = false; const you = [0, 0, 0];
   let G = null, near = 0, stop = null, since = -1e9, last = 0, blown = 0;
   // A boat comes out of the haze when a station is set, and goes back into it before its course starts again.
   const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -37,19 +38,28 @@ const createScene = async K => {
   return {
     shore: { n: 1, data: new Uint8Array(4) }, state, liveShadow: true, sunBox,
     bind(gMain) { G = gMain; },
+    // Puts the figure in the scene. Whoever calls this has read the file.
+    get her() { return fig && fig.motion; },
+    async figure(data, pixels) { fig = await createFigure(K, data, pixels); return fig; },
     update(cam) {
       near = Math.round(cam[0] / TILE); for (let i = 0; i < TILES; i++) place(1 + i, (near + i - 2) * TILE, 0, 0);
       const d = 1 + state.door; place(ST, state.station, 0, 0, 1 + state.bell); place(CARS, state.train, FLOOR, RAIL_Z, d); place(CARS + 1, state.train - CAR - .36, FLOOR, RAIL_Z, -d); place(BAG, ...state.bag);
       const t = cam[7]; if (stop !== state.station) { since = stop === null ? -1e9 : t; stop = state.station; } sail(0, t, 75, 95, -1.1, -150, -1); sail(1, t, 115, -150, .7, -200);
       // The breeze comes in gusts. Grass, leaves, wind bell, fluff and sound all follow this one number, 0 to 1.
       const b = .42 + .26 * Math.sin(t * .31) + .18 * Math.sin(t * .83 + 1.3) + .12 * Math.sin(t * 2.1 + .4), w = state.wind = Math.min(1, Math.max(0, b)) ** 1.3; blown += Math.min(.1, Math.max(0, t - last)) * (.5 + 2.6 * w); last = t; place(AIR, blown, 0, 0); uni[59] = w;
+      if (fig) {
+        const h = state.her; place(HER, h[0], h[1], h[2]); for (let i = 0; i < 3; i++) you[i] = cam[i] - h[i]; herOn = Math.hypot(you[0], you[2]) < 60;
+        if (herOn) fig.update(Math.max(0, t - herT), w, you, h[3]); herT = t;
+      }
       sunBox(); uni[51] = state.station; uni[58] = state.speed;
     },
     shadow(p, gMain) {
       p.setPipeline(shProp); for (const [i, m] of [[CARS, body], [CARS + 1, body], [ST, station], [3, line]]) { p.setBindGroup(0, gMain, at[i]); draw(p, m); }
       if (state.bagOn) { p.setBindGroup(0, gMain, at[BAG]); draw(p, bag); }
+      if (herOn) { p.setBindGroup(0, gMain, at[HER]); fig.shadow(p); }
     },
     main(p, V) {
+      if (herOn) { p.setBindGroup(0, G, at[HER]); fig.draw(p); }
       p.setPipeline(plProp); for (const [i, m] of [[CARS, body], [CARS, panto], [CARS + 1, body], [ST, station]]) { p.setBindGroup(0, G, at[i]); draw(p, m); }
       for (const i of [CARS, CARS + 1]) if (Math.abs(V.cam[0] - off[i * 4]) < 34) { p.setBindGroup(0, G, at[i]); draw(p, fine); }
       if (state.bagOn) { p.setBindGroup(0, G, at[BAG]); draw(p, bag); }

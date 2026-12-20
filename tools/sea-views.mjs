@@ -4,6 +4,10 @@ const F = 6.22, D = 6.15, Z = -1.75, bench = [.95, D + .436, 1.58];
 // The station with the train t metres past it, or the ride.
 const spot = (world, t, o = {}) => Object.assign(world.state, { station: 0, train: t, speed: 0, door: 0, focus: [0, 6, 1], reach: 13, bag: bench, bagOn: true }, o);
 const ride = world => spot(world, 70, { speed: 12, focus: [69, 7, Z], reach: 8, bag: [70 - 3, F + .475, Z - .86] });
+const HERE = { her: [-4.6, D, 2.7, .25], focus: [-4.6, 6.8, 2.7], reach: 8 };
+let fired = 0;
+const cues = (t, w, list) => { if (!t) fired = 0; while (w.her && fired < list.length && t >= list[fired][0] && list[fired][1](w.her) !== false) fired++; }; // a cue she cannot take yet is tried again next frame
+const near = (c, w, her, o, at, fov) => { const p = w.her ? w.her.out.at : [0, 0], x = her[0] + p[0], z = her[2] + p[1]; spot(w, 900, { her, focus: [x, 6.8, z], reach: 8 }); look(c, [x + o[0], D + o[1], z + o[2]], [x, D + at, z], fov); };
 export const views = {
   photo: (c, w) => { spot(w, -4000, { reach: 11, focus: [0, 6.5, 2] }); look(c, [.1, 7.72, 7.4], [.5, 7.5, .2], 36, 6); },
   bag: (c, w) => { spot(w, -4000); look(c, [1.6, 7.5, 3.6], [.9, 6.8, 1.7], 40); },
@@ -32,4 +36,28 @@ export const views = {
   hill: (c, w) => { spot(w, 900, { focus: [14, 7, 9] }); look(c, [6, 7.8, 8], [24, 11, 24], 60, 12); },
   bells: (c, w) => { spot(w, 13, { speed: 4, bell: 1 }); look(c, [17, 7.7, 2.2], [25, 7, -1.5], 56, 8); },
   end: (c, w) => { spot(w, 900); look(c, [2.4, D + 1.6, 3.1], [-.3, D + 1.9, -2], 56, 9); },
+  // The figure, with FIGURE set: face, whole, side, back, from afar.
+  face: (c, w) => { spot(w, 900, HERE); look(c, [-4.35, D + 1.42, 3.75], [-4.6, D + 1.30, 2.7], 38); },
+  whole: (c, w) => { spot(w, 900, HERE); look(c, [-3.9, D + 1.35, 5.4], [-4.6, D + .78, 2.7], 42); },
+  profile: (c, w) => { spot(w, 900, HERE); look(c, [-2.2, D + 1.2, 2.5], [-4.6, D + .85, 2.7], 42); },
+  behind: (c, w) => { spot(w, 900, HERE); look(c, [-5.5, D + 1.3, .25], [-4.6, D + .80, 2.7], 42); },
+  mug: (c, w) => { spot(w, 900, HERE); look(c, [-4.44, D + 1.36, 3.42], [-4.6, D + 1.335, 2.7], 24); },
+  strap: (c, w) => { spot(w, 900, HERE); look(c, [-4.45, D + 1.25, 3.25], [-4.53, D + 1.17, 2.75], 22); },
+  // What she can do, still pictures: shot.mjs runs a second and a half before it takes one.
+  ...Object.fromEntries([['clasp', 1.6], ['hair', 1.6], ['brim', 1.6], ['twist', 1.9]].flatMap(([n]) => [[n, [.7, 1.45, 2.3, .80, 40]], [n + 'Side', [2.4, 1.3, .3, .85, 42]]].map(([k, [x, y, z, at, f]]) => [k, (c, w) => { spot(w, 900, HERE); look(c, [-4.6 + x, D + y, 2.7 + z], [-4.6, D + at, 2.7], f); w.her?.act(n); }]))),
+  hands: (c, w) => { spot(w, 900, HERE); look(c, [-4.25, D + 1.1, 3.75], [-4.55, D + .86, 2.85], 26); w.her?.act('clasp'); },
+  small: (c, w) => { views.mug(c, w); w.her?.smile('small'); },
+  big: (c, w) => { views.mug(c, w); w.her?.smile('big'); },
+  // Films. `cues` fires each [second, what she does] once, as soon as she can; `near` keeps the camera at an offset from where she is. Film these one at a time: she stays where the last one left her.
+  stride: (c, w, _, t = 0) => { near(c, w, [-4.6, D, 2.7, 1.57], [.5, 1.1, 3.0], .72, 38); cues(t, w, [[.5, m => m.go(4, 0)]]); },
+  strideFront: (c, w, _, t = 0) => { near(c, w, [-4.6, D, 2.7, 1.57], [2.7, 1.2, .5], .76, 40); cues(t, w, [[.5, m => m.go(4, 0)]]); },
+  strideBack: (c, w, _, t = 0) => { near(c, w, [-4.6, D, 2.7, 1.57], [-2.6, 1.4, .7], .76, 40); cues(t, w, [[.5, m => m.go(4, 0)]]); },
+  acts: (c, w, _, t = 0) => { near(c, w, HERE.her, [.7, 1.45, 2.3], .8, 40); cues(t, w, [[.2, m => m.act('brim')], [3.8, m => m.act('hair')], [8.8, m => m.act('clasp')]]); },
+  // For films, t = seconds: a smile, a tilt of the head, then there and back along the platform, then a small smile. The small things are off for now.
+  demo: (c, w, _, t = 0) => {
+    const her = [-4.6, D, 2.75, .2], cut = (...a) => near(c, w, her, ...a);
+    if (t < 9) cut([.30, 1.47, 1.2], 1.36, 34); else if (t < 12.9) cut([.65, 1.45, 2.6], .82, 40); else if (t < 17.9) cut([.5, 1.15, 3.0], .74, 40); else if (t < 22.3) cut([2.7, 1.25, .6], .76, 42); else if (t < 28.3) cut([-2.5, 1.35, 1.6], .76, 42); else cut([.45, 1.4, 2.7], .8, 40);
+    cues(t, w, [[4.6, m => m.smile('big')], [10, m => m.tilt(1)], [13, m => m.go(4.2, 0)], [22.5, m => m.go(0, 0, .2)], [31, m => m.smile('small')]]);
+  },
+  train: (c, w) => { spot(w, 6.6, { ...HERE, door: 1, her: [1.2, D, 1.0, .5] }); look(c, [3.2, D + 1.54, 4.6], [1.6, D + 1.0, .2], 56); },
 };

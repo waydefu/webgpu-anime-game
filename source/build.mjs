@@ -3,7 +3,7 @@ import fs from 'fs'; import zlib from 'zlib'; import { transform } from 'esbuild
 const here = new URL('./', import.meta.url), read = f => fs.readFileSync(new URL(f, here), 'utf8');
 // The page `game` becomes index.html.
 const PAGES = {
-  game: ['quality', 'math', 'sea/world', 'sea/props', 'sea/train', 'shaders', 'sea/shaders', 'sea/scene', 'render', 'page', 'sea/story', 'sea/sound', 'sea/main'],
+  game: ['quality', 'math', 'sea/world', 'sea/props', 'sea/train', 'shaders', 'sea/shaders', 'sea/motion', 'sea/figure', 'sea/scene', 'render', 'page', 'sea/story', 'sea/sound', 'sea/main'],
   lake: ['quality', 'math', 'lake/world', 'shaders', 'lake/shaders', 'lake/shots', 'lake/scene', 'render', 'page', 'lake/main'],
 };
 for (const [page, files] of Object.entries(PAGES)) {
