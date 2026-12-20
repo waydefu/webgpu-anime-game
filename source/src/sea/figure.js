@@ -35,7 +35,8 @@ fn paint(i:FO,t:vec4f)->vec3f {
   var c=mix(a*mix(vec3f(.60,.60,.80),vec3f(.80,.84,1.02),top),a*vec3f(1.16,1.08,.98),lit);
   let rim=pow(1.-sat(dot(n,v)),3.)*sat(dot(-v,g.sun.xyz)*.5+.6)*select(1.,.25,face); return c+a*C(1.,.93,.82)*rim*(.25+.55*s);
 }
-@fragment fn fs(i:FO)->@location(0) vec4f { let t=textureSample(skinT,skinS,i.u,i32(i.l.x)); if(t.a<.5){discard;} return out(i.w,paint(i,t)); }
+// Like the trees she stays out of the near blur: one looks at her, so she is never the blurred thing in front of the lens.
+@fragment fn fs(i:FO)->@location(0) vec4f { let t=textureSample(skinT,skinS,i.u,i32(i.l.x)); if(t.a<.5){discard;} return outFar(i.w,paint(i,t)); }
 @fragment fn soft(i:FO)->@location(0) vec4f { let t=textureSample(skinT,skinS,i.u,i32(i.l.x)); if(t.a<.02){discard;} return vec4f(out(i.w,paint(i,t)).rgb,t.a); }`;
 
 // data: the file. pixels(bytes, size, level, layer): gives each picture as { image } for the browser or { raw } for tools.
