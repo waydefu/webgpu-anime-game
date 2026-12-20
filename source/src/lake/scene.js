@@ -7,7 +7,7 @@ const createScene = async ({ tier, buf, mod, scene, depthOnly, layout, lG, lScen
   const bBark = buf(trees.mesh.v, V), iBark = buf(trees.mesh.ix, I), nBark = trees.mesh.ix.length;
   const bLeaf = buf(trees.leaves, V), nLeaf = trees.n, bGrass = buf(grass.data, V), bFlower = buf(flowers.data, V);
   const iGrass = buf(GRASS_IX, I), iFlower = buf(FLOWER_IX, I);
-  const iLeaf = buf(new Uint16Array(quadIx(3, 4, [0, 1, 2, 2, 1, 3])), I);
+  const iLeaf = buf(new Uint16Array(quadIx(LEAVES, 4, [0, 1, 2, 2, 1, 3])), I);
   const iPetal = buf(new Uint16Array([0, 1, 2, 2, 1, 3, 2, 3, 5, 2, 5, 4]), I);
 
   await progress(.2, '調色');
@@ -19,7 +19,7 @@ const createScene = async ({ tier, buf, mod, scene, depthOnly, layout, lG, lScen
     scene(M.terrain, vTerrain), scene(mod(SCENE + GRASS), vb4), scene(mod(SCENE + FLOWER), vb4), scene(M.bark, vBark), scene(M.leaf, vb4), scene(mod(SCENE + PETAL), []),
     scene(mod(SCENE + WATER), [], { layout: layout(lG, lScene, lMirror), topology: 'triangle-strip' }), scene(M.terrain, vTerrain, one), scene(M.bark, vBark, one), scene(M.leaf, vb4, one), depthOnly(shadowMod, vBark), depthOnly(shadowLeaf, vb4)]);
   const mesh = (p, pl, v, ix, n) => { p.setPipeline(pl); p.setVertexBuffer(0, v); p.setIndexBuffer(ix, 'uint32'); p.drawIndexed(n); };
-  const leaves = (p, pl) => { p.setPipeline(pl); p.setVertexBuffer(0, bLeaf); p.setIndexBuffer(iLeaf, 'uint16'); p.drawIndexed(18, nLeaf); };
+  const leaves = (p, pl) => { p.setPipeline(pl); p.setVertexBuffer(0, bLeaf); p.setIndexBuffer(iLeaf, 'uint16'); p.drawIndexed(LEAVES * 6, nLeaf); };
   return {
     shore,
     sunBox() { const r = norm(cross(SUN, [0, 1, 0])), u = cross(r, SUN); mat.ortho(uni, 16, r, u, SUN.map(x => -x), [-1.5, 1.5, 1], 17, 11, 40); },

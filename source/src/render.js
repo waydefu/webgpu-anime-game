@@ -60,9 +60,9 @@ const createRenderer = async (device, outFormat, tier, progress = async () => {}
   if (!world.liveShadow) { const e = device.createCommandEncoder(); drawShadow(e); device.queue.submit([e.finish()]); }
   await progress(.35, '畫雲');
   const gBake = group(lBake, [sRepeat, sClamp, upload(buildCloudMap(512), 512, 'rgba16float', 8), upload(noise3D(64), 64, 'rgba8unorm', 4, true), noise]);
-  const cloudT = tex(tier.cloud, tier.cloud * .21 | 0, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), panoT = tex(4096, 512, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), cloudV = cloudT.createView(), panoV = panoT.createView();
+  const cw = Math.min(tier.cloud, device.limits.maxTextureDimension2D), cloudT = tex(cw, cw * .306 | 0, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), panoT = tex(4096, 512, 'rgba8unorm', U.RENDER_ATTACHMENT | U.TEXTURE_BINDING), cloudV = cloudT.createView(), panoV = panoT.createView();
   // The cloud bake is cut into strips so that no single submit runs long enough to trip a driver watchdog.
-  const strips = 16;
+  const strips = 32;
   for (let i = 0; i <= strips; i++) {
     const t = i < strips ? cloudT : panoT, e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: i < strips ? cloudV : panoV, loadOp: i % strips ? 'load' : 'clear', storeOp: 'store' }] });
     p.setBindGroup(0, gMain, at[0]); p.setBindGroup(1, gBake); p.setPipeline(i < strips ? bCloud : bPano);

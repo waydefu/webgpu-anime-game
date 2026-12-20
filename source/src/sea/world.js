@@ -3,11 +3,11 @@ const SUN = norm([.50, .66, -.60]);
 const TILE = 128;                                  // the coast repeats every TILE metres while the train runs
 const RAIL_Z = -1.75, GROUND = 4.9, RAIL_Y = 5.17, FLOOR = 6.22, DECK = 6.15; // track centre, ground beside the track, top of the rails, train floor, platform
 
-const buildCloudMap = n => cloudMap(n, (bank, R) => {
-  bank(.34, 18, 6.2, 6.6, 26); bank(.42, 17, 3.0, 7.4, 8); bank(.18, 19, 4, 3.6, 10); // the tall summer cloud, right of the shelter
-  bank(-.62, 21, 5, 3.4, 14); bank(-1.35, 20, 6, 5, 16); bank(1.30, 20, 6, 5, 16);
-  for (let i = 0; i < 13; i++) bank(-1.9 + i * .31 + R() * .15, 31 + R() * 5, 4 + R() * 3, 1.1 + R() * 1.5, 9);
-  for (const [a, d, w, h] of [[-.10, 12, 1.3, .7], [-.36, 10, 1.6, .8], [.80, 12, 1.5, .9]]) bank(a, d, w, h, 6);
+const buildCloudMap = n => cloudMap(n, (bank, R, puff) => {
+  bank(.24, 18, 6.2, 6.6, 26); bank(.32, 17, 3.0, 7.4, 8); bank(.08, 19, 4, 3.6, 10); // the tall summer cloud; the wind carries it to the right
+  bank(-.62, 21, 5, 3.4, 14); bank(-1.35, 20, 6, 5, 16); bank(1.30, 20, 6, 5, 16); bank(-2.1, 19, 5, 5.6, 18); bank(2.2, 21, 6, 4.4, 14); bank(3.0, 20, 5, 5, 14);
+  for (let i = 0; i < 20; i++) bank(-3.1 + i * .314 + R() * .15, 31 + R() * 5, 4 + R() * 3, 1.1 + R() * 1.5, 9);
+  for (let i = 0; i < 26; i++) puff(-3.1 + i * .241 + R() * .16, 6.5 + R() * 7, .5 + R() * 1.1, .45 + R() * .55, 5);
 });
 
 const LOOK = /*wgsl*/`

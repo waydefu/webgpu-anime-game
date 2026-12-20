@@ -17,7 +17,7 @@ const ptr = new Map(); let pinch = 0;
 canvas.addEventListener('pointerdown', e => { if (e.button) return; canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
 canvas.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
-  if (ptr.size === 1) { const k = goal[5] / innerHeight; look[3] = clamp(look[3] - dx * k, -.75 - goal[3], .75 - goal[3]); look[4] = clamp(look[4] + dy * k, -.28 - goal[4], .5 - goal[4]); }
+  if (ptr.size === 1) { const k = goal[5] / innerHeight * (e.pointerType === 'mouse' ? -1 : 1); look[3] = clamp(look[3] + dx * k, -.75 - goal[3], .75 - goal[3]); look[4] = clamp(look[4] - dy * k, -.28 - goal[4], .5 - goal[4]); }
   else if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) look[5] = clamp(look[5] + Math.log(d / pinch), -.25, .9); pinch = d; }
 });
 const lift = e => { ptr.delete(e.pointerId); pinch = 0; };

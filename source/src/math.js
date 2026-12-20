@@ -116,21 +116,22 @@ const toCells = (list, stride) => {
   return { data, n, cells: new Float32Array(cells.flat()), count: cells.length };
 };
 
-// Cloud tops in km over an 80 x 80 km square, as half floats (r = top height). `banks(bank, R)` places the cloud banks.
+// Cloud tops in km over an 80 x 80 km square, as half floats: r = the far, tall clouds, g = the small ones nearer by.
+// `banks(bank, R)` places them; puff() is bank() for the near layer.
 const cloudMap = (n, banks) => {
-  const R = rng(91), o = new Uint16Array(n * n * 4), domes = [];
-  const bank = (az, dist, w, h, k) => {
+  const R = rng(91), o = new Uint16Array(n * n * 4), domes = [[], []];
+  const put = l => (az, dist, w, h, k) => {
     const cx = Math.sin(az) * dist, cz = -Math.cos(az) * dist, rx = Math.cos(az), rz = Math.sin(az);
-    for (let i = 0; i < k; i++) { const u = R() * 2 - 1, v = (R() - .5) * w * .7, s = (1 - u * u * .85), r = w * (.16 + .2 * R()) * (.55 + .6 * s); domes.push([cx + rx * u * w + Math.sin(az) * v, cz + rz * u * w - Math.cos(az) * v, r, h * (.3 + .7 * R()) * s]); }
+    for (let i = 0; i < k; i++) { const u = R() * 2 - 1, v = (R() - .5) * w * .7, s = (1 - u * u * .85), r = w * (.16 + .2 * R()) * (.55 + .6 * s); domes[l].push([cx + rx * u * w + Math.sin(az) * v, cz + rz * u * w - Math.cos(az) * v, r, h * (.3 + .7 * R()) * s]); }
   };
-  banks(bank, R);
-  const top = new Float32Array(n * n), px = v => (v / 80 + .5) * n - .5;
-  for (const [cx, cz, r, h] of domes)
+  banks(put(0), R, put(1));
+  const px = v => (v / 80 + .5) * n - .5;
+  domes.forEach((list, l) => { const top = new Float32Array(n * n); for (const [cx, cz, r, h] of list)
     for (let j = Math.max(0, Math.ceil(px(cz - r))); j <= Math.min(n - 1, px(cz + r)); j++) for (let i = Math.max(0, Math.ceil(px(cx - r))); i <= Math.min(n - 1, px(cx + r)); i++) {
       const q = ((((i + .5) / n - .5) * 80 - cx) ** 2 + (((j + .5) / n - .5) * 80 - cz) ** 2) / (r * r);
       if (q < 1) top[j * n + i] = Math.max(top[j * n + i], h * Math.sqrt(1 - q));
     }
-  for (let i = 0; i < n * n; i++) { o[i * 4] = toHalf(top[i]); o[i * 4 + 3] = 0x3c00; }
+  for (let i = 0; i < n * n; i++) { o[i * 4 + l] = toHalf(top[i]); o[i * 4 + 3] = 0x3c00; } });
   return o;
 };
 

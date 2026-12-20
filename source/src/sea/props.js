@@ -1,6 +1,6 @@
 // Things people built: track, station, train. Each is one mesh, 10 floats per vertex: position, normal, colour, kind + light.
 // Kinds: 0 paint, 1 boards, 2 metal, 3 concrete, 4 ballast, 5 velvet, 6 lamp, 7 plant (sways), 8 hand straps (swing), 9 wire,
-// 10 / 11 door leaves on the +z / -z side. The fraction is how open the place is to the sky (0 dark corner, .9 outside).
+// 10 / 11 door leaves on the +z / -z side, 12 upright timber. The fraction is how open the place is to the sky (0 dark corner, .9 outside).
 const props = () => {
   const mb = meshBuilder(), { v, ix } = mb, OUT = .9; let place = p => p, turn = n => n, light = OUT;
   const vert = (p, n, c, k) => mb.vert(place(p), turn(n), c, k + light);
@@ -69,8 +69,8 @@ const buildStation = () => {
   // Shelter: three timber posts on concrete feet, braces, gable roof of corrugated sheet.
   const zs = 1.75, eave = D + 2.52, ridge = D + 2.95, hw = 1.62, hl = 4.95;
   for (const x of [-3.9, 0, 3.9]) {
-    P.box([x, D + .36, zs], [.15, .36, .17], [.62, .50, .45], 3, .03); P.box([x, D + 1.55, zs], [.065, 1.2, .065], TIMBER, 1);
-    for (const s of [-1, 1]) { P.tube([[x, D + 1.72, zs], [x, eave + .02, zs + s * 1.05]], .042, 4, TIMBER, 1); if (Math.abs(x + s * .9) < 4.6) P.tube([[x, D + 1.85, zs], [x + s * .85, ridge - .12, zs]], .036, 4, TIMBER, 1); }
+    P.box([x, D + .36, zs], [.15, .36, .17], [.62, .50, .45], 3, .03); P.box([x, D + 1.55, zs], [.065, 1.2, .065], TIMBER, 12);
+    for (const s of [-1, 1]) { P.tube([[x, D + 1.72, zs], [x, eave + .02, zs + s * 1.05]], .042, 4, TIMBER, 12); if (Math.abs(x + s * .9) < 4.6) P.tube([[x, D + 1.85, zs], [x + s * .85, ridge - .12, zs]], .036, 4, TIMBER, 12); }
     P.box([x, eave + .03, zs], [.05, .055, hw - .1], TIMBER, 1);
   }
   P.box([0, ridge - .08, zs], [hl - .1, .06, .05], TIMBER, 1); for (const s of [-1, 1]) { P.box([0, eave + .06, zs + s * 1.05], [hl - .1, .05, .04], TIMBER, 1); P.box([0, eave - .02, zs + s * (hw - .02)], [hl, .07, .018], [.40, .30, .25], 1); }
@@ -89,8 +89,8 @@ const buildStation = () => {
       [...'SHIONE'].forEach((ch, i) => LATIN[ch].map(m).forEach(stroke(f(-.265 + i * .095, .055), D + 1.155, .055, .075, .0055, z * 1.06, nn, ink))); }
   });
   // Lamp post, and a wooden fence that closes the yard.
-  P.tube([[-8.9, D - .2, 3.6], [-8.9, D + 5.2, 3.6]], .10, 8, [.45, .36, .31], 1); P.tube([[-8.9, D + 3.6, 3.6], [-8.5, D + 3.85, 3.4], [-8.0, D + 3.8, 3.15]], .022, 6, STEEL); P.disc([-7.95, D + 3.74, 3.12], .15, 1, .05, 12, [.36, .46, .44], 2);
-  for (let i = 0; i < 27; i++) { const x = -19.5 + i * 1.5; P.box([x, landH(x, 11.2) + .42, 11.2], [.045, .50, .045], [.66, .58, .50], 1); } for (const y of [.40, .74]) for (let i = 0; i < 26; i++) { const x = -19.5 + i * 1.5, a = landH(x, 11.2) + y, b = landH(x + 1.5, 11.2) + y; P.tube([[x, a, 11.15], [x + 1.5, b, 11.15]], .03, 5, [.70, .62, .54], 1); }
+  P.tube([[-8.9, D - .2, 3.6], [-8.9, D + 5.2, 3.6]], .10, 8, [.45, .36, .31], 12); P.tube([[-8.9, D + 3.6, 3.6], [-8.5, D + 3.85, 3.4], [-8.0, D + 3.8, 3.15]], .022, 6, STEEL); P.disc([-7.95, D + 3.74, 3.12], .15, 1, .05, 12, [.36, .46, .44], 2);
+  for (let i = 0; i < 27; i++) { const x = -19.5 + i * 1.5; P.box([x, landH(x, 11.2) + .42, 11.2], [.045, .50, .045], [.66, .58, .50], 12); } for (const y of [.40, .74]) for (let i = 0; i < 26; i++) { const x = -19.5 + i * 1.5, a = landH(x, 11.2) + y, b = landH(x + 1.5, 11.2) + y; P.tube([[x, a, 11.15], [x + 1.5, b, 11.15]], .03, 5, [.70, .62, .54], 1); }
   // Level crossing at the far end of the platform.
   for (const [x, z] of [[23.2, .6], [28.8, -4.0]]) { const y = landH(x, z); for (let i = 0; i < 9; i++) P.tube([[x, y + i * .34, z], [x, y + (i + 1) * .34, z]], .06, 8, i % 2 ? [.16, .16, .18] : [.96, .74, .14], 0); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const a = (k - 2) * .24; P.box([x + a * .8, y + 2.95 + a * s * .72, z + .07], [.10, .075, .012], k % 2 ? [.16, .16, .18] : [.96, .74, .14], 0); } for (const s of [-1, 1]) { P.disc([x + s * .24, y + 2.1, z + .06], .17, 2, .03, 14, DARK, 2); P.disc([x + s * .24, y + 2.1, z + .10], .10, 2, .02, 12, [.85, .12, .10], 6); } P.box([x, y + 2.1, z], [.26, .03, .03], DARK, 2); }
   // Sunflowers on both sides of the way out.
@@ -150,6 +150,15 @@ const buildCar = () => {
   P.box([-.5, -.62, .5], [1.1, .20, .34], [.32, .33, .34], 2, .03); P.box([.4, -.60, -.6], [.8, .18, .3], [.32, .33, .34], 2, .03); P.box([-.6, 2.50, 0], [1.3, .12, .62], [.74, .76, .76], 2, .06);
   return { mesh: P.done(), glass: G.done() };
 };
+// Out at sea: a fishing boat and a yacht. Origin: the water line amidships, bow at +x.
+const buildBoats = () => [[[.94, .95, .95], 1], [[.22, .42, .62], 0]].map(([hull, work]) => {
+  const P = props(), L = 5.2, sec = t => { const w = 1.45 * (1 - Math.max(0, t) ** 2.4), k = t * L; return [[k, -.5, -w * .6], [k + t * .25, 1.0 + .75 * Math.max(0, t) ** 2, -w], [k + t * .25, 1.0 + .75 * Math.max(0, t) ** 2, w], [k, -.5, w * .6]]; };
+  for (let i = 0; i < 10; i++) { const a = sec(i / 5 - 1), b = sec((i + 1) / 5 - 1); P.quad(a[0], b[0], b[1], a[1], [0, .1, -1], hull); P.quad(a[3], b[3], b[2], a[2], [0, .1, 1], hull); P.quad(a[1], b[1], b[2], a[2], [0, 1, 0], [.80, .74, .62]); }
+  P.box([-L, .3, 0], [.05, .75, 1.4], hull);
+  if (work) { P.box([-1.2, 2.0, 0], [1.3, 1.1, .95], WHITE); P.box([-1.1, 2.5, 0], [1.32, .32, .97], [.20, .34, .46]); P.box([-1.2, 3.15, 0], [1.6, .08, 1.15], [.86, .34, .26]); P.tube([[-2.2, 3, 0], [-2.2, 6.2, 0]], .07, 6, WHITE); P.tube([[2.4, 1, 0], [2.2, 4.2, 0]], .07, 6, WHITE); }
+  else { P.tube([[.4, 1, 0], [.4, 12.2, 0]], .09, 6, WHITE); for (const s of [-1, 1]) { P.quad([.3, 1.9, .05 * s], [.3, 11.8, .05 * s], [-1.6, 6, .35], [-4.4, 1.9, .75], [0, .2, s], [1, .99, .95]); P.quad([.6, 10.6, .05 * s], [4.9, 1.8, .1], [2.2, 1.8, .55], [.6, 1.8, .1], [0, .2, s], [1, .98, .93]); } }
+  return P.done();
+});
 // The pantograph, on one car only.
 const buildPantograph = () => { const P = props(), y = 2.46, h = RAIL_Y + 4.43 - FLOOR; for (const s of [-1, 1]) { P.tube([[2.2, y, s * .55], [3.4, y, s * .55]], .03, 6, STEEL); P.tube([[2.2, y, s * .5], [3.05, (y + h) / 2, s * .42], [2.8, h, s * .30]], .020, 6, STEEL); P.tube([[3.4, y, s * .5], [2.55, (y + h) / 2, s * .42], [2.8, h, s * .30]], .020, 6, STEEL); } P.box([2.8, h + .01, 0], [.05, .02, .62], STEEL, 2); return P.done(); };
 // Grandmother's small leather suitcase. Origin: middle of the bottom.

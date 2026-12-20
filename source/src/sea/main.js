@@ -111,7 +111,8 @@ canvas.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.far = Math.max(p.far, Math.hypot(p.x - p.x0, p.y - p.y0));
   if (p.walk) { let a = (p.x - p.x0) / 48, b = (p.y - p.y0) / 48; const l = Math.max(1, Math.hypot(a, b)); stick[0] = a / l; stick[1] = b / l; $('knob').style.transform = `translate(${stick[0] * 34}px,${stick[1] * 34}px)`; return; }
   const q = [...ptr.values()].filter(v => !v.walk); if (q.length === 2 && P.mode === 'shoot') { const d = Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y); if (pinch) setZoom(P.zoom + Math.log(d / pinch) * .9); pinch = d; return; }
-  const k = (P.mode === 'shoot' ? cam[5] : 1.15) / innerHeight * (e.pointerType === 'mouse' ? 1 : 1.5); P.yaw -= dx * k; P.pitch = clamp(P.pitch + dy * k, -1.1, .9);
+  // A finger turns the view the way it moves; the mouse drags the picture along.
+  const k = (P.mode === 'shoot' ? cam[5] : 1.15) / innerHeight * (e.pointerType === 'mouse' ? -1 : 1.5); P.yaw += dx * k; P.pitch = clamp(P.pitch - dy * k, -1.1, .9);
 });
 const lift = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); pinch = 0; if (p.walk) drop(); else if (e.type === 'pointerup' && p.far < 8) advance(); };
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, lift);
