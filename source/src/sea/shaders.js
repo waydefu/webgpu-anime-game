@@ -46,7 +46,7 @@ fn env(d:vec3f)->vec3f { return mix(C(.45,.55,.60),skyBase(vec3f(d.x,abs(d.y),d.
   if(k==6){ o=c*1.25; }
   if(k==7){ o+=c*vec3f(1.1,1.,.4)*sat(-nl)*s*.55*sat(dot(-v,g.sun.xyz)+.4); }
   // Boats: no more haze than the water round them.
-  if(i.w.z< -100.){ return safe(vec4f(mix(o,haze(0.),.22),1./r),12.); }
+  if(i.w.z< -100.){ return safe(vec4f(mix(o,haze(0.),.22+.78*sst(-230.,-900.,i.w.z)),1./r),12.); }
   return outFar(i.w,o);
 }
 // Window glass: sky on it at flat angles, and a few soft slanted streaks.
