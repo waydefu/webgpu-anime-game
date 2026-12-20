@@ -47,3 +47,13 @@ npm run build
 ## 文件
 
 - [研究紀錄（2026-12-19）](研究紀錄-20261219.md)：技術選擇、畫風與類型選項、尚未決定的事。
+
+## 回報問題與貢獻
+
+- 畫面或操作問題請開 [Issue](https://github.com/waydefu/webgpu-anime-game/issues/new/choose)，附裝置、瀏覽器版本、畫質等級與截圖。
+- 歡迎 PR。改 `source/` 之後請執行 `npm run build`，把重新產生的 `index.html` 與 `lake.html` 一起提交。
+- 請維持這個專案的做法：不用遊戲引擎，不放圖片、模型或音檔。
+
+## 授權
+
+[MIT](LICENSE)。部分程式取自 [Noniv/abyssal-garden](https://github.com/Noniv/abyssal-garden)（MIT），範圍與原授權見 [NOTICE.md](NOTICE.md)。

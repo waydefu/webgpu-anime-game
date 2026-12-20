@@ -1,0 +1,36 @@
+name: 回報問題
+description: 畫面錯誤、卡頓、無法啟動或操作異常
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生什麼事
+      description: 看到什麼、原本預期什麼。畫面問題請附截圖。
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 裝置與作業系統
+      placeholder: 例如 Pixel 9 / Android 16
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 瀏覽器與版本
+      placeholder: 例如 Chrome 148
+    validations:
+      required: true
+  - type: dropdown
+    id: quality
+    attributes:
+      label: 畫質等級
+      options: ["低", "中", "高", "不確定"]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
