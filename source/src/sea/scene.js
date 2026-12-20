@@ -30,8 +30,8 @@ const createScene = async K => {
   let G = null, near = 0, stop = null, since = -1e9;
   // A boat comes out of the haze when a station is set, and goes back into it before its course starts again.
   const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-  const sail = (i, t, from, speed, z, w) => {
-    const d = t * Math.abs(speed) % 420, away = 1 - ease((t - since) / 24) * ease(d / 50) * ease((420 - d) / 50);
+  const sail = (i, t, lead, from, speed, z, w) => {
+    const d = (t + lead) * Math.abs(speed) % 420, away = 1 - ease((t - since) / 24) * ease(d / 50) * ease((420 - d) / 50);
     place(BOATS + i, state.station + from + Math.sign(speed) * d, .11 * Math.sin(t * .8 + i), z - 1100 * away, w);
   };
   return {
@@ -40,7 +40,7 @@ const createScene = async K => {
     update(cam) {
       near = Math.round(cam[0] / TILE); for (let i = 0; i < TILES; i++) place(1 + i, (near + i - 2) * TILE, 0, 0);
       const d = 1 + state.door; place(ST, state.station, 0, 0); place(CARS, state.train, FLOOR, RAIL_Z, d); place(CARS + 1, state.train - CAR - .36, FLOOR, RAIL_Z, -d); place(BAG, ...state.bag);
-      const t = cam[7]; if (stop !== state.station) { since = stop === null ? -1e9 : t; stop = state.station; } sail(0, t + 75, 95, -1.1, -150, -1); sail(1, t + 115, -150, .7, -200);
+      const t = cam[7]; if (stop !== state.station) { since = stop === null ? -1e9 : t; stop = state.station; } sail(0, t, 75, 95, -1.1, -150, -1); sail(1, t, 115, -150, .7, -200);
       sunBox(); uni[51] = state.station; uni[58] = state.speed;
     },
     shadow(p, gMain) {
