@@ -42,7 +42,7 @@ const createRenderer = async (device, outFormat, tier, progress = async () => {}
     layout: o.layout || pScene, vertex: { module, entryPoint: o.vs || 'vs', buffers }, fragment: { module, entryPoint: o.fs || 'fs', targets: [{ format: HDR, blend: o.blend }] },
     primitive: { topology: o.topology || 'triangle-list', cullMode: o.cull || 'none' }, depthStencil: { format: DEPTH, depthWriteEnabled: o.write ?? true, depthCompare: o.compare || 'greater' }, multisample: { count: o.mirror ? 1 : S },
   });
-  const depthOnly = (module, buffers) => device.createRenderPipelineAsync({ layout: pShadow, vertex: { module, buffers }, primitive: { topology: 'triangle-list' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 } });
+  const depthOnly = (module, buffers, l = pShadow) => device.createRenderPipelineAsync({ layout: l, vertex: { module, buffers }, primitive: { topology: 'triangle-list' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 } });
   const noise = upload(noise2D(256), 256, 'rgba8unorm', 4), K = { device, tier, buf, mod, scene, depthOnly, layout, lG, lScene, lMirror, uni, off, at, progress };
   const world = await createScene(K), shore = upload(world.shore.data, world.shore.n, 'rgba8unorm', 4);
   const plSky = await scene(mod(SCENE + SKY), [], { write: false, compare: 'greater-equal' });

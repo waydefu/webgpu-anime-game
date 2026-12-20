@@ -13,6 +13,12 @@ let stopping = false, leaving = false, doorTo = 0, doorT = 0, near = false, want
 // Where one can stand: rectangles [x0, z0, x1, z1] one may be in, and rectangles that are in the way. Relative to the station.
 const FREE = [[-16.5, -.02, 16.5, 4.15], [-2.15, 4.0, -.25, 5.2], [-16.5, 4.75, 16.5, 10.75], [7.9, 4.0, 16.5, 5.0], [-16.5, 4.0, -9.2, 5.0]];
 const SOLID = [[.33, 1.36, 3.57, 2.10], [-7.3, 3.1, -5.3, 3.2], [-8.98, 3.5, -8.8, 3.7], ...[-3.9, 0, 3.9].map(x => [x - .15, 1.58, x + .15, 1.92]), ...PLANTERS.map(p => [p[0] - .46, 4.27, p[0] + .46, 4.57]), [-9.6, 5.5, -4.2, 8.4], [2.8, 5.5, 8.6, 8.4]];
+// The figure is a file of its own, read while the story has already begun. Without it the platform is simply empty.
+const HER = [-4.6, DECK, 2.7, .25]; let met = false;
+fetch('assets/hikari.bin').then(r => r.ok ? r.arrayBuffer() : null).then(async data => {
+  if (!data) return; await R.world.figure(data, async bytes => ({ image: await createImageBitmap(new Blob([bytes], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) }));
+  SOLID.push([HER[0] - .12, HER[2] - .12, HER[0] + .12, HER[2] + .12]); met = true;
+}).catch(e => console.warn('figure not loaded', e));
 const canStand = (x, z) => {
   if (P.inTrain) { const lx = x - S.train, lz = z - RAIL_Z; return lx > -5.5 && lx < 4.8 && Math.abs(lz) < .42 || S.door > .8 && DOORS.some(d => Math.abs(lx - d) < .26) && lz > 0 && z < .4; }
   const r = .24, lx = x - S.station;
@@ -185,6 +191,7 @@ startLoop((dt, time) => {
   }
   wasMode = M; cam[5] = fov; cam[1] += rock * (Math.sin(time * 17) * .0016 + Math.sin(time * 6.1) * .0026); cam[3] += rock * Math.sin(time * 1.3) * .0020; cam[4] += rock * Math.sin(time * 7.7) * .0009;
 
+  if (met) for (let i = 0; i < 4; i++) S.her[i] = HER[i] + (i ? 0 : S.station);
   // Light: the shadow map follows the place that matters.
   const inside = seated || P.inTrain; S.reach = inside ? 8 : 13; S.focus[0] = inside ? S.train - 1 : P.x + Math.sin(P.yaw) * 4; S.focus[1] = inside ? 7 : 6.4; S.focus[2] = inside ? RAIL_Z : clamp(P.z - Math.cos(P.yaw) * 4, -1, 7); if (M === 'end') { S.focus[0] = S.station; S.focus[2] = 1; }
   sound.mix(inside ? 1 - .6 * S.door : 0, S.speed, S.train - P.x, P.yaw, P.x - S.station, P.z, S.wind, S.bell, time, dt);
