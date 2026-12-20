@@ -2,6 +2,7 @@
 const SUN = norm([.50, .66, -.60]);
 const TILE = 128;                                  // the coast repeats every TILE metres while the train runs
 const RAIL_Z = -1.75, GROUND = 4.9, RAIL_Y = 5.17, FLOOR = 6.22, DECK = 6.15; // track centre, ground beside the track, top of the rails, train floor, platform
+const BELL = [-1.95, DECK + 2.44, .72];            // where the wind bell hangs under the eaves
 
 const buildCloudMap = n => cloudMap(n, (bank, R, puff) => {
   bank(.24, 18, 6.2, 6.6, 26); bank(.32, 17, 3.0, 7.4, 8); bank(.08, 19, 4, 3.6, 10); // the tall summer cloud; the wind carries it to the right
@@ -61,8 +62,9 @@ const tuft = (x, z, R, s, h = 1) => [x, landH(x, z) - .02, z, R() * 6.2832, (.20
 const buildGrass = keep => {
   const w = Math.sqrt(keep), R = rng(5);
   const slope = sow(R, 15000 / keep, R => tuft((R() - .5) * TILE, mix(-10.4, -3.5, R()), R, 1.9 * w, 1.15));
-  const land = sow(R, 9000 / keep, R => { const x = (R() - .5) * TILE, z = mix(1.7, 16, R() ** 1.3); return Math.abs(x) < 19 && z < 10 ? null : tuft(x, z, R, 2.4 * w, 1.2); });
-  const yard = sow(R, 15000 / keep, R => { const x = (R() - .5) * 40, z = mix(4.75, 11, R()); if (Math.abs(x) > 18.8 && z < 6 || yardPath(x, z) > .25 + R() * .3) return null; return tuft(x, z, R, 1.1 * w, .8 + .5 * sstep(6, 9, z)); });
+  const land = sow(R, 16000 / keep, R => { const x = (R() - .5) * TILE, z = mix(1.7, 24, R() ** 1.25); return Math.abs(x) < 19 && z < 10 ? null : tuft(x, z, R, 2 * w, 1.15); });
+  // The yard thins out past the ends of the platform.
+  const yard = sow(R, 25000 / keep, R => { const x = (R() - .5) * 50, e = Math.abs(x), z = mix(e > 17.3 ? 1.6 : e > 9 ? 4.3 : 4.75, 11, R()); if (R() < sstep(17, 25, e) || yardPath(x, z) > .25 + R() * .3) return null; return tuft(x, z, R, w, .8 + .5 * sstep(6, 9, z)); });
   return { tile: toCells([...slope, ...land], 8), yard: toCells(yard, 8) };
 };
 // The trodden way from the platform to the back of the yard.
@@ -75,5 +77,9 @@ const buildFlowers = keep => {
   const patch = (out, cx, cz, r, n, k, s) => { for (let i = 0; i < n / keep; i++) { const a = R() * 6.2832, q = Math.sqrt(R()) * r, x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q; if (out === yard && (yardPath(x, z) > .2 || z < 4.8)) continue; out.push([x, landH(x, z) - .02, z, R() * 6.2832, .26 + .22 * R(), (.022 + .012 * R()) * s, R() < .85 ? k : 0, R()]); } };
   for (let i = 0; i < 34; i++) patch(yard, (R() - .5) * 34, 5 + R() * 5.5, .5 + R() * .7, 22, [0, 1, 2, 0, 3][R() * 5 | 0], 1.1);
   for (let i = 0; i < 90; i++) patch(tile, (R() - .5) * TILE, mix(-10, -3.8, R()), .7 + R(), 16, [0, 0, 2, 1][R() * 4 | 0], 2);
+  // Foxtail grass, ripe, standing above the rest.
+  const ear = (out, x, z, s) => { if (out !== yard || yardPath(x, z) < .1) out.push([x, landH(x, z) - .02, z, R() * 6.2832, (.42 + .26 * R()) * (out === yard ? 1 : 1.2), (.020 + .009 * R()) * s, 4, R()]); };
+  for (let i = 0; i < 46; i++) { const cx = (R() - .5) * 36, cz = 5.2 + R() * 5.8; for (let j = 0; j < 13 / keep; j++) ear(yard, cx + (R() - .5) * 1.5, Math.max(4.9, cz + (R() - .5) * 1.2), 1); }
+  for (let i = 0; i < 130; i++) { const cx = (R() - .5) * TILE, cz = i % 3 ? mix(-9.8, -3.9, R()) : mix(11, 15, R()); for (let j = 0; j < 14 / keep; j++) ear(tile, cx + (R() - .5) * 2, cz + (R() - .5) * 1.1, 1.5); }
   return { tile: toCells(tile, 8), yard: toCells(yard, 8) };
 };

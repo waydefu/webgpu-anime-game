@@ -4,10 +4,11 @@ $('tier').textContent = '畫質：' + tier.name; $('tier').onclick = () => { sto
 $('snd').textContent = sound.on ? '聲音：開' : '聲音：關'; $('snd').onclick = e => { $('snd').textContent = sound.toggle() ? '聲音：開' : '聲音：關'; if (e.detail) $('snd').blur(); }; // after a click, Space is the shutter again
 const pause = s => new Promise(r => setTimeout(r, s * 1000)), show = (id, on) => { $(id).hidden = !on; };
 
+const DOOR_S = [1.9, 2.5]; // seconds the doors take to open and to close
 // Player and camera. yaw 0 looks at the sea (-z), like `cam`.
 const P = { x: 0, y: FLOOR, z: 0, yaw: 0, pitch: 0, eye: 1.52, bob: 0, mode: 'title', zoom: 0, turn: 0, inTrain: true }, RUN = 12, STOP = 6.6, DOOR_X = DOORS[1];
-const BENCH = [.95, DECK + .436, 1.72], keys = new Set(), stick = [0, 0];
-let stopping = false, leaving = false, doorTo = 0, near = false, wanted = null, OLD = null, SHOT = null, KEPT = null;
+const BENCH = [.95, DECK + .436, 1.58], keys = new Set(), stick = [0, 0];
+let stopping = false, leaving = false, doorTo = 0, doorT = 0, near = false, wanted = null, OLD = null, SHOT = null, KEPT = null;
 
 // Where one can stand: rectangles [x0, z0, x1, z1] one may be in, and rectangles that are in the way. Relative to the station.
 const FREE = [[-16.5, -.02, 16.5, 4.15], [-2.15, 4.0, -.25, 5.2], [-16.5, 4.75, 16.5, 10.75], [7.9, 4.0, 16.5, 5.0], [-16.5, 4.0, -9.2, 5.0]];
@@ -60,6 +61,12 @@ const shutter = () => { if (P.mode !== 'shoot' || !snap) return; const f = snap;
 $('shoot').onclick = shutter; $('zoom').oninput = () => { P.zoom = +$('zoom').value; };
 const setZoom = z => { P.zoom = clamp(z); $('zoom').value = P.zoom; };
 
+// How far the doors are open while they run. An air cylinder drives them: a short wait for the pressure, a quick run, a soft last hand's breadth.
+// Closing ends with a knock and a small spring back. t = 0 to 1 through the movement.
+const run = t => { const u = clamp((t - .10) / .90); return u < .68 ? .90 * (2 * (u / .68) ** 2 - (u / .68) ** 3) : .90 + .10 * (1 - (1 - (u - .68) / .32) ** 2); };
+const doorAt = t => doorTo ? run(t) : 1 - run(Math.min(1, t * 1.08)) + (t > .926 && t < 1 ? .012 * Math.sin((t - .926) / .074 * Math.PI) : 0);
+const doors = open => { doorTo = open ? 1 : 0; doorT = 0; sound.door(open); };
+
 // What the story can ask for ---------------------------------------------------
 const T = {
   say, ask,
@@ -70,13 +77,13 @@ const T = {
   async arrive() {
     quiet(); while (S.speed > 0 || S.train < S.station + STOP - .5) await pause(.2); await fade(true, .5);
     S.bagOn = false; P.mode = 'walk'; P.x = S.train - 2.5; P.z = RAIL_Z; P.yaw = Math.PI / 2 + .5; P.pitch = -.05; await fade(false, .6);
-    doorTo = 1; sound.door(); await pause(1.3); hint(touch ? '左邊拖曳走路，右邊拖曳看四周' : 'WASD 走路，滑鼠拖曳看四周');
+    sound.air(); await pause(.5); doors(true); await pause(2); hint(touch ? '左邊拖曳走路，右邊拖曳看四周' : 'WASD 走路，滑鼠拖曳看四周');
   },
   async until(what) { await new Promise(r => { wanted = [what, r]; }); },
-  depart() { pause(1.2).then(() => { doorTo = 0; sound.door(); }); pause(3.4).then(() => { leaving = true; }); },
+  depart() { S.bell = 1; pause(1.6).then(() => doors(false)); pause(5.2).then(() => { sound.horn(); }); pause(6.4).then(() => { leaving = true; }); },
   stand() { P.mode = 'talk'; T.objective(''); }, walk() { quiet(); show('result', false); P.mode = 'walk'; },
   async watch() { await pause(6); T.stand(); },
-  put() { S.bag[0] = S.station + BENCH[0]; S.bag[1] = BENCH[1]; S.bag[2] = BENCH[2]; S.bagOn = true; P.turn = 1.2; sound.step(false); },
+  put() { S.bag[0] = S.station + BENCH[0]; S.bag[1] = BENCH[1]; S.bag[2] = BENCH[2]; S.bagOn = true; P.turn = 1.2; sound.step(0); },
   card(on) { if (on) picture('old', OLD); show('oldcard', on); },
   async shoot() {
     quiet(); show('result', false); P.mode = 'shoot'; T.objective(''); picture('ref', OLD); layoutFrame(); ui.add('shoot'); hint(touch ? '左邊拖曳走路，右邊拖曳對準，照著外公那張拍' : 'WASD 走路，拖曳對準，滾輪縮放，空白鍵拍照');
@@ -126,7 +133,7 @@ addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', ()
 
 // Frame ----------------------------------------------------------------------
 const down = (...k) => k.some(x => keys.has(x)) ? 1 : 0, fovFor = deg => { const a = aspect(); return a >= 1.2 ? deg * Math.PI / 180 : Math.min(1.35, 2 * Math.atan(Math.tan(deg * Math.PI / 360) * Math.min(1.45, 1.2 / a))); };
-S.train = -900; S.speed = RUN; S.station = -TILE * 3;
+S.train = -900; S.speed = RUN; S.station = -TILE * 3; doorT = 1;
 let stepAt = 0, foot = 0, vx = 0, vz = 0, fov = fovFor(58), wasMode = '';
 let begun = false;
 const oldPicture = () => {
@@ -143,7 +150,8 @@ startLoop((dt, time) => {
   // Train.
   if (stopping) { const d = S.station + STOP - S.train; S.speed = Math.min(S.speed, Math.sqrt(Math.max(0, 2 * .95 * d))); if (d < .03) { S.train = S.station + STOP; S.speed = 0; stopping = false; } else S.speed = Math.max(S.speed, .12); }
   if (leaving) { S.speed = Math.min(RUN, S.speed + dt * .85); if (S.train > S.station + 900) { leaving = false; S.speed = 0; } }
-  S.train += S.speed * dt; S.door += clamp(doorTo - S.door, -dt * .9, dt * .9);
+  S.train += S.speed * dt; if (doorT < 1) { doorT = Math.min(1, doorT + dt / (doorTo ? DOOR_S[0] : DOOR_S[1])); S.door = doorAt(doorT); }
+  if (S.bell && S.train > S.station + 80) S.bell = 0;
 
   // The suitcase rides on the seat opposite.
   if (P.inTrain && S.bagOn) { S.bag[0] = S.train - 2.72; S.bag[1] = FLOOR + .475; S.bag[2] = RAIL_Z - .86; }
@@ -156,11 +164,13 @@ startLoop((dt, time) => {
     P.eye += (1.54 - P.eye) * (1 - Math.exp(-dt * 6)); let a = 0, b = 0; if (canWalk()) { a = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick[0]; b = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp') + stick[1]; } const l = Math.max(1, Math.hypot(a, b)), v = M === 'shoot' ? 1.1 : 1.9, c = Math.cos(P.yaw), s = Math.sin(P.yaw), k = 1 - Math.exp(-dt * 10);
     vx += ((a * c - b * s) / l * v - vx) * k; vz += ((a * s + b * c) / l * v - vz) * k; const nx = P.x + vx * dt, nz = P.z + vz * dt;
     if (canStand(nx, P.z)) P.x = nx; else vx = 0; if (canStand(P.x, nz)) P.z = nz; else vz = 0; sp = Math.hypot(vx, vz);
-    if (P.inTrain && P.z > .12) { P.inTrain = false; if (wanted && wanted[0] === 'off') { const f = wanted[1]; wanted = null; f(); } }
-    const floor = P.inTrain ? FLOOR : P.z > 4.2 ? landH(P.x - S.station, P.z) : DECK; P.y += (floor - P.y) * (1 - Math.exp(-dt * 9)); stepAt += sp * dt; if (stepAt > .72) { stepAt = 0; foot ^= 1; sound.step(P.z > 4.2); }
+    if (P.inTrain && P.z > .12) P.inTrain = false;
+    const floor = P.inTrain ? FLOOR : P.z > 4.2 ? landH(P.x - S.station, P.z) : DECK; P.y += (floor - P.y) * (1 - Math.exp(-dt * 9)); stepAt += sp * dt; if (stepAt > .72) { stepAt = 0; foot ^= 1; sound.step(P.inTrain ? 2 : P.z > 4.2 ? 1 : 0); }
     P.bob += (clamp(sp / 1.9) - P.bob) * k;
   }
   const g = Math.hypot(P.x - S.bag[0], P.z - S.bag[2]), bx = P.x - S.station - BENCH[0], by = P.z - BENCH[2], can = !!wanted && wanted[0] === 'bench' && M === 'walk' && Math.hypot(bx, by) < 1.9; if (can !== near) { near = can; show('talk', can); }
+  // Checked every frame: a quick player is out of the train before the story asks for it.
+  if (wanted && wanted[0] === 'off' && !P.inTrain) { const f = wanted[1]; wanted = null; f(); }
   if (wanted && wanted[0] === 'yard' && M === 'walk' && P.z > 4.9) { const f = wanted[1]; wanted = null; f(); }
   // At the edge of the platform, on the side of the sea.
   if (wanted && wanted[0] === 'sea' && M === 'walk' && P.z < .75 && Math.abs(P.x - S.station) < 16) { const f = wanted[1]; wanted = null; f(); }
@@ -177,7 +187,7 @@ startLoop((dt, time) => {
 
   // Light: the shadow map follows the place that matters.
   const inside = seated || P.inTrain; S.reach = inside ? 8 : 13; S.focus[0] = inside ? S.train - 1 : P.x + Math.sin(P.yaw) * 4; S.focus[1] = inside ? 7 : 6.4; S.focus[2] = inside ? RAIL_Z : clamp(P.z - Math.cos(P.yaw) * 4, -1, 7); if (M === 'end') { S.focus[0] = S.station; S.focus[2] = 1; }
-  sound.mix(inside ? 1 - .6 * S.door : 0, S.speed, inside ? 1 : clamp(1.2 - Math.abs(S.train - P.x) / 120) * .7, dt);
+  sound.mix(inside ? 1 - .6 * S.door : 0, S.speed, S.train - P.x, P.yaw, P.x - S.station, P.z, S.wind, S.bell, time, dt);
 
   // Text, letter by letter.
   if (next && shown_ < full.length) { typing += dt * 30; if (typing > shown_) { shown_ = Math.min(full.length, Math.ceil(typing)); $('text').textContent = full.slice(0, shown_); } }

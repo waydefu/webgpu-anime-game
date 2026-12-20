@@ -5,56 +5,114 @@
 const PLACE = /*wgsl*/`
 fn place(p0:vec3f,k:i32)->vec3f {
   var p=p0; let t=sign(g.off.w); let door=abs(g.off.w)-1.;
-  if((k==10&&t>0.)||(k==11&&t<0.)){ p.x-=door*.86; }
+  // The rear door answers a moment later, and a closed leaf rattles a little while the train runs.
+  if(((k==10||k==16)&&t>0.)||((k==11||k==17)&&t<0.)){ p.x-=clamp(door*1.07-select(0.,.07,p.x<1.7),0.,1.)*.86; }
+  if(k==10||k==11||k==16||k==17){ p.x-=.0012*(1.+sin(g.cam.w*41.+p0.x))*min(g.ms.z*.12,1.); }
   if(k==8){ let h=1.96-p.y; p.x+=h*(sin(g.cam.w*2.3+p.x*1.7)*.05+sin(g.cam.w*5.1+p.x*.9)*.02)*min(g.ms.z*.12,1.); }
-  if(k==7){ let h=max(p.y-5.9,0.); let s=sin(g.cam.w*1.7+p.x*.8)*.6+sin(g.cam.w*3.1+p.z*2.+p.x)*.4; p.x+=(.035+.030*s)*h; p.z+=.012*s*h; }
+  if(k==7){ let h=max(p.y-5.9,0.); let s=sin(g.cam.w*1.7+p.x*.8)*.6+sin(g.cam.w*3.1+p.z*2.+p.x)*.4; p.x+=(.030+.030*s+.07*g.ms.w*(.6+.4*s))*h; p.z+=(.012*s+.03*g.ms.w)*h; }
+  // The wind bell turns on its string; the paper strip below it flies.
+  if(k==18){ let h=max(BELL.y-p.y,0.); let a=.10+.75*g.ms.w; let w=g.cam.w; p+=vec3f(h*a*(.35+.30*sin(w*2.7)+.12*sin(w*6.1)),h*h*a*.5,h*a*(.45+.35*sin(w*2.1+1.)))+vec3f(sin(w*9.+h*14.),0.,cos(w*7.+h*11.))*.05*max(h-.16,0.)*(.3+g.ms.w); }
   return vec3f(p.x*t,p.y,p.z*t)+g.off.xyz;
 }
+const BELL=vec3f(${BELL.map(x => x.toFixed(3))});
 `;
 const PROP = /*wgsl*/`
 struct VI { @location(0) p:vec3f, @location(1) n:vec3f, @location(2) c:vec3f, @location(3) k:f32 };
 struct PO { @builtin(position) p:vec4f, @location(0) @interpolate(perspective,centroid) w:vec3f, @location(1) @interpolate(perspective,centroid) n:vec3f, @location(2) @interpolate(perspective,centroid) l:vec3f, @location(3) c:vec3f, @location(4) @interpolate(flat) k:f32 };
 @vertex fn vs(v:VI)->PO { let k=i32(v.k); let t=sign(g.off.w); let w=place(v.p,k); return PO(g.vp*vec4f(w,1.),w,vec3f(v.n.x*t,v.n.y,v.n.z*t),v.p,pow(v.c,vec3f(2.2)),v.k); }
-fn env(d:vec3f)->vec3f { return mix(C(.45,.55,.60),skyBase(vec3f(d.x,abs(d.y),d.z)),sst(-.10,.10,d.y)); }
+// What a shiny surface sees. Outside: sky, the wooded hill on one side, the sea on the other. Inside: floor, ceiling, a bright row of windows.
+fn env(d:vec3f)->vec3f {
+  let land=sst(-.12,.12,d.z); let tree=.15+.10*nz(vec2f(atan2(d.x,d.z)*.9,.4)).g;
+  let top=mix(skyBase(vec3f(d.x,abs(d.y),d.z)),C(.40,.52,.40),land*(1.-sst(tree-.015,tree+.015,d.y)));
+  return mix(mix(C(.22,.50,.66),C(.60,.58,.54),land),top,sst(-.03,.03,d.y));
+}
+fn envIn(d:vec3f)->vec3f { return mix(C(.40,.32,.27),C(.92,.90,.84),sst(-.25,.35,d.y))+vec3f(.55,.70,.80)*sst(.25,.6,abs(d.z))*(1.-sst(.22,.42,abs(d.y-.10))); }
 @fragment fn fs(i:PO)->@location(0) vec4f {
   let k=i32(i.k); let open=fract(i.k)/.9; let inside=1.-sst(.60,.95,open); var n=normalize(i.n); let v=normalize(g.cam.xyz-i.w); if(dot(n,v)<0.&&(k==7||k==3)){ n=-n; }
-  var c=i.c; let r=distance(i.w,g.cam.xyz); let near=1.-sst(12.,40.,r); let l=i.l;
+  var c=i.c; let r=distance(i.w,g.cam.xyz); let near=1.-sst(12.,40.,r); let l=i.l; let metal=k==2||k==16||k==17; let flat_=step(.7,abs(n.y)); var gloss=0.;
   if(k==1){
-    // Planks: joints every 9 cm across, and grain along.
-    let flat_=step(.7,abs(n.y))*step(.1,inside); let q=l.z/.09; let j=1.-sst(.02,.07,abs(fract(q)-.5)*-1.+.5);
-    c*=1.-.45*j*flat_*near; c*=.90+.22*nz(vec2f(l.x*.25+floor(q)*.37*flat_,(l.z+l.y)*3.)).g+.08*(h1(floor(q))-.5)*flat_;
+    // Planks: joints every 9 cm across, and grain along. On the floor of the train also butt joints, screws and a worn way down the middle.
+    let q=l.z/.09; let id=floor(q); let j=mix(.94,sst(.02,.07,.5-abs(fract(q)-.5)),1.-sst(.002,.010,r*length(g.uy.xyz)*2.*g.res.w/max(abs(v.y),.15))); let fl=flat_*step(.1,inside);
+    let u=l.x/2.3+h1(id*1.7)*1.; let e=sst(.0012,.004,abs(fract(u)-.5)*-1.+.5);
+    c*=1.-.50*(1.-j*e)*fl*near; c*=.88+.24*nz(vec2f(l.x*.25+id*.37*fl,(l.z+l.y)*3.)).g+.12*(h1(id+floor(u)*7.)-.5)*fl; c*=.93+.14*nz(vec2f(l.x*.9+id*.21,l.z*26.)).g;
+    let w=vec2f((abs(fract(l.x/.575)-.5)-.46)*.575,(fract(q)-.5)*.09); c*=1.-.55*fl*(1.-sst(.004,.0065,length(w)))*(1.-sst(2.5,6.,r));
+    c=mix(c,c*vec3f(1.22,1.20,1.16),fl*(1.-sst(.15,.55,abs(l.z)))*(.4+.6*nz(l.xz*.7).g)); gloss=fl*(.35+.65*nz(l.xz*.9+.2).g)*j;
+  }
+  if(k==19&&near>.01){
+    // The inside of a shrub: leaves in the shade, with dark gaps between.
+    let q=vec2f(l.x*.9-l.z*.7+l.y*.35,l.y*1.25+(l.x+l.z)*.25)*17.; let o=floor(q); var d1=9.; var d2=9.; var id=vec2f(0.);
+    for(var y=-1;y<2;y++){ for(var x=-1;x<2;x++){ let m=o+vec2f(f32(x),f32(y)); let h=hash(m); let e=m+.5+vec2f(h-.5,fract(h*57.31)-.5)*.9-q; let u=h*6.283; let f=vec2f(e.x*cos(u)+e.y*sin(u),(e.y*cos(u)-e.x*sin(u))*1.9); let d=length(f); if(d<d1){ d2=d1; d1=d; id=m; } else if(d<d2){ d2=d; } } }
+    c*=mix(1.,mix(.42,.95+.75*fract(hash(id+7.)*31.7),sst(.02,.22,d2-d1)*(1.-sst(.55,.95,d1))),near);
   }
   if(k==12){ c*=.88+.24*nz(vec2f((l.x+l.z)*2.6,l.y*.16+l.x*.31)).g; }
   if(k==3){
-    let a=nz(l.xz*.125+l.y*.2).r; let b=nz(l.xz*1.5+l.y*1.3).g; c*=.84+.20*a+.14*(b-.5)*near+.04; let top=step(.7,abs(n.y));
+    let a=nz(l.xz*.125+l.y*.2).r; let b=nz(l.xz*1.5+l.y*1.3).g; c*=.84+.20*a+.14*(b-.5)*near+.04; let top=flat_;
+    c*=1.+.16*(nz(l.xz*7.+l.y*5.).g-.5)*(1.-sst(3.,9.,r));
     // Runs of damp on upright faces. The scales fit the length of a tile, so that nothing shows where two meet.
     let big=nz(vec2f(l.x*.046875,.3)).r; c*=1.-.20*sst(.46,.78,nz(vec2f((l.x+l.z)*.140625,l.y*.07+big*.4)).g+(big-.5)*.5)*(1.-top);
     // A joint every four metres, and on flat ground a few hairline cracks and old stains.
     let px=r*length(g.uy.xyz)*2.*g.res.w; let j=abs(fract(l.x*.25)-.5)*4.; c*=1.-.34*(1.-sst(.010,.018+px,j))*min(1.,.02/(px+.005))*(1.-sst(30.,90.,r));
     let cr=abs(nz(l.xz*vec2f(.078125,.11)+(b-.5)*.004).b-.5); c*=1.-top*near*(.26*(1.-sst(.002,.006+px*.6,cr))*sst(.48,.60,a)+.10*sst(.52,.70,nz(l.xz*.21+.6).b));
   }
-  if(k==4){ let b=nz(l.xz*2.).g; let f=nz(l.xz*6.+.3).g; c*=mix(.95,.55+.75*b+.45*(f-.4),near); c=mix(c,c*vec3f(1.15,.92,.78),sst(.4,.7,nz(l.xz*.25).r)*.5); }
-  let nl=dot(n,g.sun.xyz); let s=shadow(i.w+n*.02+g.sun.xyz*.015); let lit=sst(-.01,.12,nl)*s; let up=n.y*.5+.5;
-  // Shade is blue outdoors. Indoors it is lit by the windows and by light thrown back from the floor.
-  let amb=mix(mix(vec3f(.50,.49,.58),vec3f(.55,.64,.92),up),mix(vec3f(.80,.72,.64),vec3f(.60,.63,.72),up)*1.02,inside)*mix(.62,1.,open);
+  if(k==4){
+    let b=nz(l.xz*2.).g; let f=nz(l.xz*6.+.3).g; let soft=mix(.95,.55+.75*b+.45*(f-.4),near); let stone=1.-sst(7.,16.,r); c=mix(c,c*vec3f(1.15,.92,.78),sst(.4,.7,nz(l.xz*.25).r)*.5);
+    if(stone>.01){
+      // Broken stones: each cell has its own tint and tilt, with dark gaps between.
+      let q=l.xz*21.+(nz(l.xz*.9).rg-.5)*1.6; let o=floor(q); var d1=9.; var d2=9.; var at=vec2f(0.); var id=vec2f(0.);
+      for(var y=-1;y<2;y++){ for(var x=-1;x<2;x++){ let m=o+vec2f(f32(x),f32(y)); let h=hash(m); let e=m+.5+vec2f(h-.5,fract(h*57.31)-.5)*.8-q; let d=dot(e,e); if(d<d1){ d2=d1; d1=d; at=e; id=m; } else if(d<d2){ d2=d; } } }
+      let h=hash(id+vec2f(37.,11.)); let gap=sst(-.10,.62,sqrt(d2)-sqrt(d1)-.30*d1);
+      n=normalize(mix(n,normalize(n-vec3f(at.x,0.,at.y)*1.2+vec3f(fract(h*17.)-.5,0.,fract(h*91.)-.5)*1.7),stone)); c=c*mix(soft,(.80+.85*h)*mix(.42,1.10,gap)*(.90+.20*nz(l.xz*9.+h).g),stone); c=mix(c,vec3f(lum(c)),stone*.45*fract(h*7.3));
+    } else { c*=soft; }
+  }
+  // Paintwork of the train: road dust low on the sides, faint runs below the windows, and sheet metal that is never quite flat.
+  if((k==0||k==10||k==11)&&open>.95&&abs(l.z)>1.1&&abs(l.z)<1.3&&abs(l.y)<2.3){
+    let dust=sst(.55,-.25,l.y)*(.35+.65*nz(vec2f(l.x*.5,l.y*.9)).g); c=mix(c,C(.50,.46,.41),dust*.30); c*=1.-.07*sst(.50,.85,nz(vec2f(l.x*1.1,l.y*.10+.3)).g);
+    n=normalize(n+vec3f(nz(l.xy*vec2f(.30,.42)).ba-.5,0.)*.045);
+  }
+  let nl=dot(n,g.sun.xyz); var s=shadow(i.w+normalize(i.n)*.02+g.sun.xyz*.015);
+  // Beyond the shadow map the inside of the train is in the shade, not in full sun.
+  if(inside>.01){ let q=abs((g.svp*vec4f(i.w,1.)).xy); s=mix(s,.22,inside*sst(.80,.97,max(q.x,q.y))); }
+  let lit=sst(-.01,mix(.12,.45,f32(k==4)),nl)*s; let up=n.y*.5+.5;
+  // Shade is blue outdoors. Indoors it is lit by the windows and by light thrown back from the floor, and is dark under the seats and in the corners.
+  var amb=mix(mix(vec3f(.50,.49,.58),vec3f(.55,.64,.92),up),mix(vec3f(.80,.72,.64),vec3f(.60,.63,.72),up)*1.02,inside)*mix(.62,1.,open);
+  let az=abs(l.z); amb*=1.-inside*(.42*sst(.56,.80,az)*sst(.42,.10,l.y)*step(abs(n.x),.5)+.16*sst(.95,1.12,az)*sst(1.55,2.0,l.y)+.10*sst(.25,.0,l.y)*step(.1,1.-flat_)); amb*=1.+inside*.16*abs(n.z);
   var o=mix(c*amb,c*mix(vec3f(1.18,1.08,.92),vec3f(1.30,1.16,.94),inside),lit);
-  let f=pow(1.-sat(dot(n,v)),4.); let rf=reflect(-v,n);
-  if(k==0||k==10||k==11){ o=mix(o,env(rf),(.03+.20*f)*(1.-inside*.7)); o+=vec3f(1.,.93,.78)*pow(sat(dot(rf,g.sun.xyz)),70.)*s*.45; }
-  if(k==2){ o=mix(o,env(rf)*mix(.95,.55,inside)*(c+.25),.16+.35*f); o+=vec3f(1.,.93,.80)*pow(sat(dot(rf,g.sun.xyz)),45.)*s*1.1; }
-  // Velvet: light along the nap, one cushion per person with a seam between.
-  if(k==5){ o+=c*f*mix(.5,1.6,s)*.8; let u=abs(fract(l.x/.46)-.5)*2.; o*=(.93+.14*nz(l.xz*3.+l.y*2.).g)*(1.05-.12*u*u*u*u-.38*sst(.955,.99,u)); }
+  let f=pow(1.-sat(dot(n,v)),4.); let rf=reflect(-v,n); let seen=mix(env(rf),envIn(rf),inside);
+  if(k==0||k==10||k==11){ o=mix(o,seen,(.045+.30*f)*(1.-inside*.75)); o+=vec3f(1.,.93,.78)*pow(sat(dot(rf,g.sun.xyz)),70.)*s*.45; }
+  if(metal){ let br=.96+.08*nz(vec2f(l.x*.4+l.z*9.,l.y*13.)).g; o=mix(o*br,seen*(c*.8+.22)*br,.34+.40*f); o+=vec3f(1.,.93,.80)*pow(sat(dot(rf,g.sun.xyz)),45.)*s*1.1; }
+  o+=seen*gloss*(.04+.50*f)*.8;
+  // Velvet: light along the nap, brushed one way and the other by the people who sat there.
+  if(k==5){ let nap=nz(vec2f(l.x*.33,l.z*.9+l.y*.9)).g; o*=.90+.18*sst(.30,.70,nap)+.16*(nz(l.xz*9.+l.y*7.).g-.5); o+=c*f*mix(.5,1.6,s)*(.6+.6*nap); }
   if(k==6){ o=c*1.25; }
+  if(k==13){ o=c*select(.35,2.6,abs(g.off.w)>1.03); }
+  if(k==14||k==15){ let on=abs(g.off.w)>1.5&&(fract(g.cam.w*1.05)<.5)==(k==14); o=c*select(.45,3.2,on)+env(rf)*.06; }
   if(k==7){ o+=c*vec3f(1.1,1.,.4)*sat(-nl)*s*.55*sat(dot(-v,g.sun.xyz)+.4); }
+  if(k==18){ o=mix(o,env(rf),.12+.5*f)+c*sat(-nl)*s*.5; }
   // Boats: no more haze than the water round them.
   if(i.w.z< -100.){ return safe(vec4f(mix(o,haze(0.),.22+.78*sst(-230.,-900.,i.w.z)),1./r),12.); }
   return outFar(i.w,o);
 }
-// Window glass: sky on it at flat angles, and a few soft slanted streaks.
+// Panes. From outside they carry the sky and the hill over a dim room; from inside they are nearly clear, with a soft slanted streak.
 @fragment fn glass(i:PO)->@location(0) vec4f {
-  let v=normalize(g.cam.xyz-i.w); var n=normalize(i.n); if(dot(n,v)<0.){ n=-n; } let f=pow(1.-sat(dot(n,v)),3.); let d=reflect(-v,n);
+  let v=normalize(g.cam.xyz-i.w); var n=normalize(i.n); let outside=dot(n,v)>0.; if(!outside){ n=-n; }
+  n=normalize(n+vec3f(nz(i.l.xy*.35).ba-.5,0.)*.02); let f=pow(1.-sat(dot(n,v)),3.); let d=reflect(-v,n);
   let q=i.l.x*.8+i.l.y*1.1+dot(v,vec3f(.5,.2,.1)); let st=sst(.50,.62,nz(vec2f(q*.21,.3)).r);
-  let a=sat(.05+.50*f+st*.07); return vec4f(env(d)*1.05,a);
+  let R=select(.035+.42*f+st*.045,.13+.62*f+st*.07,outside); let T=select(.02,.26,outside); let a=R+T*(1.-R);
+  return vec4f((select(envIn(d),env(d),outside)*R+C(.20,.27,.29)*T*(1.-R))/a,sat(a));
 }`;
+
+// What the sea breeze carries along: seed fluff and dust in the light. off.x = how far the wind has blown since the start.
+const FLUFF = /*wgsl*/`
+struct FO { @builtin(position) p:vec4f, @location(0) u:vec2f, @location(1) a:f32, @location(2) w:vec3f };
+@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->FO {
+  let n=f32(ii); let r=fract(vec4f(.7548777,.5698403,.8191725,.6710436)*n+vec4f(.1,.3,.6,.2)); let t=g.cam.w; let B=vec3f(26.,5.,22.); let k=.7+.6*r.w;
+  let o=r.xyz*B+vec3f(g.off.x*k,sin(t*.5+n)*.4-t*.05*r.y,g.off.x*k*.45); let c=vec3f(g.cam.x,8.4,g.cam.z); let q=fract((o-c)/B+.5)-.5; let w0=c+q*B;
+  let w=w0+vec3f(sin(t*1.3+n)*.18,sin(t*1.9+n*2.)*.10,cos(t*1.1+n)*.18); let e=abs(q)*2.; let d=distance(w,g.cam.xyz);
+  let a=sst(1.,.8,max(e.x,max(e.y,e.z)))*sst(.8,2.2,d)*(.45+.55*backlight(w))*step(w.y,14.)*f32(w.z>-16.); let sz=mix(.006,.017,r.w*r.w*r.w);
+  let j=vec2f(f32(vi%2u),f32(vi/2u))*2.-1.; let px=d*length(g.uy.xyz)*1.6*g.res.w; let z=max(sz,px);
+  return FO(g.vp*vec4f(w+normalize(g.rx.xyz)*j.x*z+normalize(g.uy.xyz)*j.y*z,1.),j,a*min(1.,sz*sz/(px*px)*1.6)*sst(0.,.35,sz/px),w);
+}
+@fragment fn fs(i:FO)->@location(0) vec4f { let r=length(i.u); let a=(sst(1.,.1,r)*.5+sst(.35,.0,r)*.5)*i.a; return vec4f(C(1.,.98,.92)*(.75+.6*shadow(i.w)),sat(a)*.85); }`;
 
 // Ground of the coast: grass, sea wall, coast road, the strip beside the track, the trodden way behind the platform.
 const LAND = /*wgsl*/`
@@ -62,8 +120,10 @@ struct TO { @builtin(position) p:vec4f, @location(0) @interpolate(perspective,ce
 @vertex fn vs(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) k:f32)->TO { let w=p+g.off.xyz; return TO(g.vp*vec4f(w,1.),w,n); }
 @fragment fn fs(i:TO)->@location(0) vec4f {
   let w=i.w; let n=normalize(i.n); let z=w.z; let b=nz(w.xz*.5).g; let a=nz(w.xz*.11).r; let r=distance(w,g.cam.xyz);
-  var c=meadow(w.xz)*(.72+.30*b+.18*sst(25.,70.,r)); let j=(b-.5)*.5+(a-.5)*.8;
-  let dirt=C(.66,.58,.47)*(.80+.4*b);
+  let fine=1.-sst(6.,22.,r); var c=meadow(w.xz)*(.60+.34*b+.26*sst(18.,60.,r)); c*=1.+fine*.50*(nz(w.xz*vec2f(5.,2.1)+b*.2).g-.5); let j=(b-.5)*.5+(a-.5)*.8;
+  var dirt=C(.66,.58,.47)*(.80+.4*b)*(1.+.22*(nz(w.xz*4.3).g-.5)*fine);
+  // Small stones on the bare ground.
+  let sq=w.xz*13.; let sh_=hash(floor(sq)); let so=fract(sq)-.5-.3*(vec2f(sh_,fract(sh_*37.))-.5); dirt=mix(dirt,C(.80,.76,.70)*(.7+.5*fract(sh_*91.))*(1.-.5*so.x-.5*so.y),step(sh_,.10)*(1.-sst(.12,.26,length(so*vec2f(1.,1.4))))*(1.-sst(5.,12.,r)));
   c=mix(c,dirt,sst(-3.5,-2.9,z+j)*(1.-sst(.4,1.1,z+j)));
   let x=w.x-g.sun.w; let way=(1.-sst(.55,1.25,abs(x+1.2-.9*sin(z*.5))+j*.6))*sst(3.8,4.4,z)*(1.-sst(11.5,14.,z)); c=mix(c,dirt*1.08,way*step(abs(x),40.));
   if(z<-10.6){ let road=C(.60,.60,.64)*(.90+.18*b); c=road; c=mix(c,C(.95,.95,.92),(1.-sst(.06,.08,abs(z+11.35)))*.9); c=mix(c,C(.95,.95,.92),(1.-sst(.06,.08,abs(z+16.0)))*.9);
