@@ -32,25 +32,33 @@ fn nz(p:vec2f)->vec4f { return textureSampleLevel(noiseT,sr,p,0.); }
 
 fn skyUV(d:vec3f)->vec2f { return vec2f(atan2(d.x,-d.z)/AZR+.5, asin(clamp(d.y,-1.,1.))); }
 var<private> disc:f32=1.;
+// Baked cumulus, two layers that ring the whole horizon: row 0 = tall and far, row 1 = small and near.
+// r = direct light, g = light from the sky, b = distance, a = cover. speed = turns per second with the wind.
+fn cumulus(c:vec3f,d:vec3f,el:f32,sd:f32,row:f32,speed:f32)->vec3f {
+  let t=g.cam.w; if(el<0.||el>ELR){return c;}
+  var u=vec2f(atan2(d.x,-d.z)/6.28319+.5-t*speed,el);
+  // The billows turn over slowly: the picture is bent by noise that climbs through the cloud.
+  let n1_=nz(u*vec2f(9.,1.4)+vec2f(t*.0011,t*.0034)+row*.37).ba-.5; let n2_=nz(u*vec2f(38.,6.1)+vec2f(t*.0030,t*.0075)+row*.11).ba-.5;
+  u+=(n1_*vec2f(.0030,.0150)+n2_*vec2f(.0011,.0062))*sst(.0,.10,el)*mix(1.,.75,row);
+  let k=textureSampleLevel(cloudT,sr,vec2f(u.x,(row+clamp(1.-u.y/ELR,.002,.998))*.5),0.);
+  // Thin edges fray.
+  let e=nz(u*vec2f(120.,19.)+vec2f(t*.004,t*.006)).g; let a=k.a*sst(0.,.55,k.a+(e-.42)*.55*(1.-k.a));
+  if(a<.004){return c;}
+  let l=k.rgb/k.a; let lt=l.r+(e-.5)*.10; let m=sst(.10,.46,lt);
+  var cc=mix(C(.56,.67,.87),C(.77,.82,.95),sst(.05,.85,l.g));
+  cc=mix(cc,mix(C(.78,.81,.93),C(.92,.89,.93),l.g),m); cc=mix(cc,C(1.,.965,.92),sst(.46,.80,lt));
+  cc+=C(1.,.80,.58)*(pow(sd,10.)*.28+(1.-k.a)*pow(sd,6.)*.9);
+  cc=mix(cc,skyBase(normalize(vec3f(d.x,max(d.y*.6,.02),d.z)))*1.02,sat(l.b*.72));
+  return mix(c,cc,a);
+}
 fn sky(d0:vec3f)->vec3f {
   let d=normalize(d0); var c=skyBase(d); let q=skyUV(d); let sd=max(dot(d,g.sun.xyz),0.);
-  // Thin, wind-combed cirrus high up.
-  let cq=d.xz/(d.y+.30);
-  let cw=nz(cq*.16).rb; let ci=nz(vec2f(cq.x*.05+cq.y*.03,cq.y*.30-cq.x*.09)+cw*.07+g.cam.w*.00008).g*.65+nz(vec2f(cq.x*.16,cq.y*.95-cq.x*.3)+cw*.12).g*.35;
+  // Thin, wind-combed cirrus high up. It drifts with the wind like everything else in the sky.
+  let cq=d.xz/(d.y+.30)-vec2f(g.cam.w*.0032,0.);
+  let cw=nz(cq*.16).rb; let ci=nz(vec2f(cq.x*.05+cq.y*.03,cq.y*.30-cq.x*.09)+cw*.07).g*.65+nz(vec2f(cq.x*.16,cq.y*.95-cq.x*.3)+cw*.12).g*.35;
   c=mix(c,vec3f(1.02,1.,.98),sst(.50,.80,ci)*.42*sst(.10,.30,d.y));
   c+=vec3f(7.,6.,4.2)*sst(.99968,.99986,sd)*disc;
-  // Baked cumulus: r = direct light, g = height shade, b = distance, a = cover.
-  var uv=vec2f(q.x+.012*sin(g.cam.w*.004),1.-q.y/ELR);
-  uv+=(nz(uv*vec2f(14.,4.)).gr-.5)*vec2f(.0011,.0035);
-  let k=textureSampleLevel(cloudT,sc,uv,0.);
-  if(k.a>.003){
-    let l=k.rgb/k.a; let t=sst(.10,.46,l.r);
-    var cc=mix(C(.60,.70,.88),C(.74,.79,.93),l.g);
-    cc=mix(cc,mix(C(.79,.82,.93),C(.91,.88,.92),l.g),t); cc=mix(cc,C(1.,.965,.92),sst(.50,.84,l.r));
-    cc+=C(1.,.80,.58)*(pow(sd,10.)*.28+(1.-k.a)*pow(sd,6.)*.9);
-    cc=mix(cc,skyBase(normalize(vec3f(d.x,max(d.y*.6,.02),d.z)))*1.02,sat(l.b*.72));
-    c=mix(c,cc,k.a);
-  }
+  c=cumulus(c,d,q.y,sd,0.,.00026); c=cumulus(c,d,q.y,sd,1.,.00078);
   let p=textureSampleLevel(panoT,sc,vec2f(q.x,1.-(q.y+.02)/.24),0.);
   let pc=pow(p.rgb/max(p.a,.004),vec3f(2.2));
   return mix(c,pc+C(1.,.8,.55)*pow(sd,9.)*.18,p.a);
@@ -133,13 +141,14 @@ const FLOWER = /*wgsl*/`
 }
 @fragment fn fs(i:VO)->@location(0) vec4f { return out(i.w,i.c); }`;
 
+const LEAVES = 6; // leaves per instance
 const LEAF = /*wgsl*/`
 fn pos(vi:u32,a:vec4f,b:vec4f)->vec3f {
   let k=vi%4u; let q=f32(vi/4u); let sd=fract(b.w*61.7)*6.28+q*2.2; let n=normalize(b.xyz+vec3f(cos(sd),sin(sd*1.7),sin(sd))*.8);
   let u=normalize(cross(n,vec3f(.3,.2,1.))); let v=cross(n,u); let an=sd*3.; let d=u*cos(an)+v*sin(an); let e=v*cos(an)-u*sin(an);
-  let o=array<vec2f,4>(vec2f(-1.,0.),vec2f(.1,-.72),vec2f(.1,.72),vec2f(1.,0.))[k];
+  let o=array<vec2f,4>(vec2f(-1.,0.),vec2f(-.1,-.46),vec2f(-.1,.46),vec2f(1.,0.))[k]*.86;
   let wd=sway(a.xz,sd)*min(a.y*.018,.11)*(.6+.4*sin(g.cam.w*3.+sd));
-  return a.xyz+(d*o.x+e*o.y+vec3f(cos(sd*2.),sin(sd*3.),sin(sd*2.))*.9)*a.w+vec3f(wd.x,-abs(wd.x)*.25,wd.y);
+  return a.xyz+(d*o.x+e*o.y+vec3f(cos(sd*2.),sin(sd*3.),sin(sd*2.))*1.05)*a.w+vec3f(wd.x,-abs(wd.x)*.25,wd.y);
 }
 @vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a0:vec4f,@location(1) b:vec4f)->VO {
   let a=a0+vec4f(g.off.xyz,0.);
@@ -170,15 +179,19 @@ const BAKE = COMMON + /*wgsl*/`
 struct S { @builtin(position) p:vec4f, @location(0) uv:vec2f };
 @vertex fn vs(@builtin(vertex_index) i:u32)->S { let q=vec2f(f32(i&1u)*2.,f32(i>>1u)*2.); return S(vec4f(q.x*2.-1.,1.-q.y*2.,0.,1.),q); }
 const BASE = 1.15;
-fn dens(p:vec3f)->f32 {
-  let T=textureSampleLevel(mapT,sc,p.xz/80.+.5,0.).r; if(T<.02){return -1.;}
+var<private> row:f32;
+fn dens(p0:vec3f)->f32 {
+  let T=mix(textureSampleLevel(mapT,sc,p0.xz/80.+.5,0.).r,textureSampleLevel(mapT,sc,p0.xz/80.+.5,0.).g,row); if(T<.02){return -1.;}
+  let p=vec3f(p0.x,p0.y,p0.z)*(1.+row*.75);
   let n=textureSampleLevel(n3,sr,p*.145,0.); let m=textureSampleLevel(n3,sr,p*.52+.3,0.); let f=textureSampleLevel(n3,sr,p*1.7,0.);
-  let b=n.g*.40+n.b*.25+m.g*.19+m.b*.10+f.b*.07; let y=p.y-BASE;
-  return min((T-y)*.85,y*1.5+.22+(m.r-.5)*.5)+(b-.60)*2.9*sst(-.05,1.1,y)*clamp(T*.36,.30,1.)-.06;
+  let b=n.g*.40+n.b*.25+m.g*.19+m.b*.10+f.b*.07; let y=p0.y-BASE;
+  let o=min((T-y)*.85,y*1.5+.22+(m.r-.5)*.5)+min((b-.60)*2.9,.42)*sst(-.05,1.1,y)*clamp(T*.36,.30,1.)-.06;
+  // The finest billows, only where the surface is close.
+  if(abs(o)>.25){return o;} return o+(textureSampleLevel(n3,sr,p*4.3,0.).b-.55)*.20;
 }
 @fragment fn cloud(i:S)->@location(0) vec4f {
-  let az=(i.uv.x-.5)*AZR; let el=(1.-i.uv.y)*ELR; let d=vec3f(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
-  let L=normalize(vec3f(.62,.74,-.02)); var t=max(8.,.95/max(d.y,.02)); let tm=min(39.,8.6/max(d.y,.02));
+  row=floor(i.uv.y*2.); let az=(i.uv.x-.5)*6.28319; let el=(1.-fract(i.uv.y*2.))*ELR; let d=vec3f(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
+  let L=normalize(vec3f(.62,.74,-.02)); var t=max(mix(8.,3.5,row),.95/max(d.y,.02)); let tm=min(mix(39.,20.,row),8.6/max(d.y,.02));
   var tr=1.; var lit=0.; var hg=0.; var ds=0.; var big=true; var ls=.05; var miss=0;
   for(var k=0;k<360;k++){
     if(t>tm||tr<.01){break;}
@@ -192,7 +205,7 @@ fn dens(p:vec3f)->f32 {
     miss=0;
     let st=.05; let a=1.-exp(-sat(q*3.)*st*34.); var o=0.; var l=.07;
     for(var j=0;j<6;j++){ o+=sat(dens(p+L*l)*2.4)*l*1.25; l*=1.75; }
-    let w=tr*a; lit+=w*exp(-o*1.5)*(.55+.45*sat(q*3.+.2)); hg+=w*sat((p.y-BASE)/3.2+.1); ds+=w*sst(13.,36.,t); tr*=1.-a; t+=st;
+    let w=tr*a; lit+=w*exp(-o*1.5)*(.55+.45*sat(q*3.+.2)); let up=sat(dens(p+vec3f(0.,.16,0.))*2.4)*.2+sat(dens(p+vec3f(0.,.5,0.))*2.4)*.5; hg+=w*(.40*sat((p.y-BASE)/(3.2-2.2*row)+.1)+.60*exp(-up*3.4)); ds+=w*sst(13.,36.,t+row*6.); tr*=1.-a; t+=st;
   }
   let a=1.-tr; return vec4f(lit,hg,ds,a);
 }

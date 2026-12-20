@@ -128,11 +128,12 @@ const buildTrees = keep => {
   return { mesh: mb.done(), leaves: new Float32Array(leaves.flat()), n: leaves.length };
 };
 
-const buildCloudMap = n => cloudMap(n, (bank, R) => {
+const buildCloudMap = n => cloudMap(n, (bank, R, puff) => {
   bank(-.22, 17, 5.2, 5.6, 22); bank(-.30, 16, 2.4, 6.4, 7);  // main tower, left of centre
   bank(.62, 19, 5, 4.6, 18); bank(-.85, 18, 5.5, 5.0, 18); bank(1.25, 20, 6, 5.5, 18); bank(-1.45, 18, 6, 5, 16);
-  for (let i = 0; i < 13; i++) bank(-1.9 + i * .31 + R() * .15, 30 + R() * 5, 4 + R() * 3, 2 + R() * 2.6, 11);
-  for (const [a, d, w, h] of [[.16, 13, 1.3, .9], [.36, 11, 1.5, .8], [-.55, 11, 1.4, 1], [.95, 12, 1.5, 1]]) bank(a, d, w, h, 6);
+  bank(-2.3, 19, 5, 5, 16); bank(2.1, 20, 6, 5, 16); bank(3.0, 20, 5, 4.6, 14);
+  for (let i = 0; i < 20; i++) bank(-3.1 + i * .314 + R() * .15, 30 + R() * 5, 4 + R() * 3, 2 + R() * 2.6, 11);
+  for (let i = 0; i < 24; i++) puff(-3.1 + i * .262 + R() * .16, 7 + R() * 6, .6 + R() * 1.0, .5 + R() * .5, 5);
 });
 
 // Colours of the sky, haze and meadow, and the far shore. SCENE and BAKE in shaders.js pull these in.
