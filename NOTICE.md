@@ -1,8 +1,8 @@
 # 第三方來源
 
-[`LICENSE`](LICENSE)（MIT）涵蓋本倉庫的原創程式、文字與程式生成的畫面和聲音。
+本倉庫的原創程式、文字與程式生成的畫面和聲音：Copyright (c) 2026 waydefu，MIT 授權，全文見 [`LICENSE`](LICENSE)。
 
-以下檔案含有取自或改寫自 [Noniv/abyssal-garden](https://github.com/Noniv/abyssal-garden) 的片段，建置後也會進入 `index.html` 與 `lake.html`：
+以下檔案含有取自或改寫自 [Noniv/abyssal-garden](https://github.com/Noniv/abyssal-garden) 的片段；`source/src/` 的三個檔案建置後也會進入 `index.html` 與 `lake.html`：
 
 - `source/build.mjs`
 - `source/src/math.js`
