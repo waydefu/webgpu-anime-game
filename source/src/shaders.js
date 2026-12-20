@@ -1,7 +1,7 @@
 // All WGSL. COMMON is prepended to every scene shader.
 const COMMON = /*wgsl*/`
 struct G { vp:mat4x4f, svp:mat4x4f, cam:vec4f, fx:vec4f, rx:vec4f, uy:vec4f, sun:vec4f, res:vec4f, ms:vec4f, off:vec4f };
-// cam = position, time. res = width, height, 1/width, 1/height. ms = focus distance, is-mirror-pass, unused, unused.
+// cam = position, time. res = width, height, 1/width, 1/height. ms = focus distance, is-mirror-pass, speed of the train, strength of the wind (both 0 at the lake).
 // off = placement of the object being drawn: xyz, w = -1 turns it round.
 @group(0) @binding(0) var<uniform> g:G;
 const AZR = 4.538; const ELR = .96;
@@ -77,7 +77,7 @@ fn shadow(w:vec3f)->f32 {
 }
 fn cloudShade(p:vec2f)->f32 { return mix(.60,1.,sst(.36,.56,nz(p*.011+vec2f(g.cam.w*.0016,0.)).r)); }
 fn gust(p:vec2f)->f32 { return nz(p*vec2f(.020,.028)-vec2f(g.cam.w*.036,g.cam.w*.006)).r; }
-fn sway(p:vec2f,ph:f32)->vec2f { let s=gust(p); let t=g.cam.w; return vec2f(.16+s*s*1.25+sin(t*2.6+ph+p.x*.6)*.10*(.4+s),.10*sin(t*1.9+ph*1.7+p.y*.5)); }
+fn sway(p:vec2f,ph:f32)->vec2f { let s=gust(p)*(1.+.75*g.ms.w); let t=g.cam.w; return vec2f(.16+s*s*1.25+sin(t*2.6+ph+p.x*.6)*.10*(.4+s),.10*sin(t*1.9+ph*1.7+p.y*.5)); }
 fn backlight(w:vec3f)->f32 { let d=normalize(w-g.cam.xyz); return .16+.84*pow(sat(dot(normalize(d.xz),normalize(g.sun.xz))*.5+.5),5.); }
 const SH = vec3f(.53,.57,.88);
 // centroid: at a multisampled edge the pixel centre can lie outside the triangle, where values are extrapolated without limit.
@@ -88,7 +88,8 @@ fn out(w:vec3f,c:vec3f)->vec4f { if(g.ms.y>.5&&w.y<.0){discard;} return safe(vec
 `;
 
 const GRASS = /*wgsl*/`
-@vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a0:vec4f,@location(1) b:vec4f)->VO {
+struct GO { @builtin(position) p:vec4f, @location(0) @interpolate(perspective,centroid) c:vec3f, @location(1) @interpolate(perspective,centroid) w:vec3f, @location(2) @interpolate(perspective,centroid) q:vec4f, @location(3) @interpolate(perspective,centroid) n:vec3f, @location(4) @interpolate(perspective,centroid) s:vec3f };
+@vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a0:vec4f,@location(1) b:vec4f)->GO {
   let a=a0+vec4f(g.off.xyz,0.);
   let bl=f32(vi/5u); let k=vi%5u; let s=f32(i32(k&1u)*2-1); let t=select(select(0.,.52,k>1u),1.,k>3u);
   let r1=h1(b.z+bl*3.1); let r2=h1(b.z*7.+bl); let an=a.w+bl*2.1+r1;
@@ -96,26 +97,37 @@ const GRASS = /*wgsl*/`
   let toC=normalize(g.cam.xz-a.xz); let side=normalize(mix(vec2f(-d.y,d.x),vec2f(-toC.y,toC.x)*select(-1.,1.,dot(vec2f(-toC.y,toC.x),vec2f(-d.y,d.x))>0.),.75));
   let w=b.y*(1.+.5*r1)*select(select(.50,1.,k>1u),0.,k>3u);
   let wd=sway(a.xz,b.z*6.28); let base=a.xz+d*.05*b.w*r2*1.4+vec2f(r2-.5,r1-.5)*.10*b.w;
-  let bend=(wd*.75+d*(.28+.35*r1))*h*t*t;
+  let lean=wd*.75+d*(.28+.35*r1); let bend=lean*h*t*t;
   let p=vec3f(base.x+bend.x+side.x*s*w,a.y+h*t*(1.-.16*t*length(wd)),base.y+bend.y+side.y*s*w);
-  let m=meadow(a.xz); let sh=shadow(vec3f(a.x,a.y+h*.6,a.z))*cloudShade(a.xz); let bk=backlight(p);
-  var c=m*mix(vec3f(.38,.47,.56),vec3f(1.10),t)*(.86+.28*r1);
-  c=mix(c*SH*mix(.60,.85,t),c*mix(vec3f(.86,.94,.86),vec3f(1.40,1.18,.74),bk*t)*(.80+.75*bk*t),sh);
-  c+=C(1.,.96,.70)*sat(wd.x-.62)*t*t*.16*sh*(.3+bk);
-  return VO(g.vp*vec4f(p,1.),c,p);
+  let m=meadow(a.xz); let sh=shadow(vec3f(a.x,a.y+h*.6,a.z))*cloudShade(a.xz);
+  // Tufts differ in tint, and here and there a blade has dried out from the tip down.
+  let tint=nz(a.xz*.21+.4).g; var c=m*mix(vec3f(.84,.97,1.04),vec3f(1.16,1.04,.84),sst(.3,.7,tint))*(.84+.32*r1);
+  c=mix(c,C(.80,.72,.44),sst(.94,.99,r2+.10*(tint-.5))*(.20+.60*t)+.07*t*t);
+  let sd=vec3f(side.x,0.,side.y); let al=normalize(vec3f(lean.x*2.*t,1.,lean.y*2.*t)); var n=cross(sd,al); n*=select(-1.,1.,dot(n,g.cam.xyz-p)>0.);
+  return GO(g.vp*vec4f(p,1.),c,p,vec4f(s*select(1.,0.,k>3u),t,sh,sat(wd.x-.60)),n,sd);
 }
-@fragment fn fs(i:VO)->@location(0) vec4f { return out(i.w,i.c); }`;
+@fragment fn fs(i:GO)->@location(0) vec4f {
+  let u=i.q.x; let t=i.q.y; let sh=i.q.z; let v=g.cam.xyz-i.w; let r=length(v); let near=1.-sst(5.,16.,r); let bk=backlight(i.w);
+  // A blade is a shallow gutter: the two halves face different ways, with a pale rib between.
+  let n=normalize(normalize(i.n)+i.s*u*.75); let l=dot(n,g.sun.xyz); let hv=normalize(v/r+g.sun.xyz);
+  var c=i.c*mix(vec3f(.26,.34,.42),vec3f(1.08),sst(-.1,.75,t))*(1.+near*(.16*u*sign(dot(i.s,g.sun.xyz))+.16*(1.-sst(.0,.22,abs(u)))*t));
+  c=mix(c*SH*mix(.62,.92,t),c*mix(vec3f(.90,.96,.86),vec3f(1.22,1.12,.84),bk*t)*(.80+.16*abs(l)+.50*bk*t),sh);
+  // Light through the blade, and the gloss of its skin; a gust lays the blades flat and the gloss runs over the field.
+  c+=i.c*vec3f(1.0,1.05,.35)*sat(-l)*t*sh*.35; let sp=pow(abs(dot(n,hv)),18.)*t*(.35+.65*sh);
+  c+=(vec3f(1.,.97,.86)*sh*.20+skyBase(vec3f(0.,.6,-.8))*.05)*sp*mix(.6,1.,near)+C(1.,.97,.80)*i.q.w*t*t*.20*(.25+.75*sh)*(.45+bk);
+  return out(i.w,c);
+}`;
 
-// Flower kinds: 0 white daisy, 1 pink cosmos, 2 yellow, 3 violet spike.
+// Flower kinds: 0 white daisy, 1 pink cosmos, 2 yellow, 3 violet spike, 4 foxtail grass.
 const FLOWER = /*wgsl*/`
 @vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a0:vec4f,@location(1) b:vec4f)->VO {
   let a=a0+vec4f(g.off.xyz,0.);
   let wd=sway(a.xz,b.w*6.28); let h=b.x; let cr=normalize(vec3f(g.cam.z-a.z,0.,a.x-g.cam.x));
-  let ln=wd*.42+(vec2f(h1(b.w*5.),h1(b.w*11.))-.5)*.42; let top=vec3f(a.x+ln.x*h,a.y+h,a.z+ln.y*h); let sz=b.y*sst(.25,1.5,distance(top,g.cam.xyz)); let spike=b.z>2.5;
+  let fox=b.z>3.5; let ln=wd*select(.42,.80,fox)+(vec2f(h1(b.w*5.),h1(b.w*11.))-.5)*.42; let top=vec3f(a.x+ln.x*h,a.y+h,a.z+ln.y*h); let sz=b.y*sst(.25,1.5,distance(top,g.cam.xyz)); let spike=b.z>2.5;
   var p:vec3f; var c:vec3f; var glow=.6;
   if(vi<8u){
     let t=f32(vi>>1u)/3.; let q=vec3f(a.x+ln.x*h*t*t,a.y+h*t,a.z+ln.y*h*t*t); let px=distance(q,g.cam.xyz)*length(g.uy.xyz)*2.2*g.res.w;
-    p=q+cr*(f32(vi&1u)-.5)*max(.0046*(1.-.45*t)*(sz/.025),px); c=C(.42,.58,.30)*mix(.55,1.,t);
+    p=q+cr*(f32(vi&1u)-.5)*max(.0046*(1.-.45*t)*(sz/.025),px); c=select(C(.42,.58,.30),C(.66,.66,.38),fox)*mix(.55,1.,t);
   } else if(vi<56u){
     let k=vi-8u; let pt=f32(k/4u); let j=k%4u;
     let yaw=a.w; let tilt=.35+.5*h1(b.w*3.); let f=normalize(vec3f(cos(yaw)*tilt,.75,sin(yaw)*tilt)); let u=normalize(cross(f,vec3f(.1,0.,1.))); let v=cross(f,u);
@@ -123,8 +135,8 @@ const FLOWER = /*wgsl*/`
       // Pairs of pointed petals packed up the stem into a tapering ear.
       let m=f32(u32(pt)&1u)*2.-1.; let y=(pt+.6*h1(pt*5.+b.w*13.))/12.; let yt=1.-(1.-y)*min(sz*4.6/h,.5); let q=vec3f(a.x+ln.x*h*yt*yt,a.y+h*yt,a.z+ln.y*h*yt*yt);
       let an=m*(.95-.80*y)+(h1(pt*3.+b.w*17.)-.5)*.5; let dir=cr*sin(an)+vec3f(0.,cos(an),0.); let sd=cr*cos(an)-vec3f(0.,sin(an),0.);
-      let o=array<vec2f,4>(vec2f(-.1,0.),vec2f(.45,-.25),vec2f(.45,.25),vec2f(1.,0.))[j]*sz*(1.15-.45*y)*(.8+.4*h1(pt*7.+b.w*9.));
-      p=q+dir*o.x+sd*o.y; c=mix(C(.46,.40,.70),C(.80,.72,.91),sat(y*.5+f32(j)*.17))*(.86+.24*h1(pt+b.w*9.));
+      let o=array<vec2f,4>(vec2f(-.1,0.),vec2f(.45,-.25),vec2f(.45,.25),vec2f(1.,0.))[j]*sz*(1.15-.45*y)*(.8+.4*h1(pt*7.+b.w*9.))*select(vec2f(1.),vec2f(1.15,.55),fox);
+      p=q+dir*o.x+sd*o.y; c=mix(C(.46,.40,.70),C(.80,.72,.91),sat(y*.5+f32(j)*.17))*(.86+.24*h1(pt+b.w*9.)); if(fox){ c=mix(C(.66,.60,.34),C(.96,.89,.66),sat(f32(j)*.34))*(.86+.24*h1(pt+b.w*9.)); }
     } else {
       let an=min(pt,7.)*.7854+b.w; let dir=u*cos(an)+v*sin(an); let sd=u*-sin(an)+v*cos(an);
       let o=array<vec2f,4>(vec2f(.12,0.),vec2f(.76,-.31),vec2f(.76,.31),vec2f(1.05,0.))[j];
@@ -144,10 +156,17 @@ const FLOWER = /*wgsl*/`
 const LEAVES = 6; // leaves per instance
 const LEAF = /*wgsl*/`
 fn pos(vi:u32,a:vec4f,b:vec4f)->vec3f {
-  let k=vi%4u; let q=f32(vi/4u); let sd=fract(b.w*61.7)*6.28+q*2.2; let n=normalize(b.xyz+vec3f(cos(sd),sin(sd*1.7),sin(sd))*.8);
+  let k=vi%4u; let q=f32(vi/4u); let sd=fract(b.w*61.7)*6.28+q*2.2;
+  if(b.w>=2.&&b.w<3.){
+    // Pine: a tuft of stiff needles that fan out round the twig.
+    let d=normalize(b.xyz*.8+vec3f(cos(sd),sin(sd*1.7)*.6+.25,sin(sd))*.75); let s=normalize(cross(d,g.cam.xyz-a.xyz)); let px=distance(a.xyz,g.cam.xyz)*length(g.uy.xyz)*1.3*g.res.w;
+    let o=array<vec2f,4>(vec2f(0.,0.),vec2f(.45,-1.),vec2f(.45,1.),vec2f(1.,0.))[k]; let wd=sway(a.xz,sd)*min(a.y*.004,.03);
+    return a.xyz+d*o.x*a.w*2.5+s*o.y*max(a.w*.13,px)+vec3f(wd.x,0.,wd.y)*(.5+o.x*.5);
+  }
+  let n=normalize(b.xyz+vec3f(cos(sd),sin(sd*1.7),sin(sd))*.8);
   let u=normalize(cross(n,vec3f(.3,.2,1.))); let v=cross(n,u); let an=sd*3.; let d=u*cos(an)+v*sin(an); let e=v*cos(an)-u*sin(an);
   let o=array<vec2f,4>(vec2f(-1.,0.),vec2f(-.1,-.46),vec2f(-.1,.46),vec2f(1.,0.))[k]*.86;
-  let wd=sway(a.xz,sd)*min(a.y*.018,.11)*(.6+.4*sin(g.cam.w*3.+sd));
+  let wd=sway(a.xz,sd)*select(min(a.y*.018,.11),.012,b.w>=3.)*(.6+.4*sin(g.cam.w*3.+sd));
   return a.xyz+(d*o.x+e*o.y+vec3f(cos(sd*2.),sin(sd*3.),sin(sd*2.))*1.05)*a.w+vec3f(wd.x,-abs(wd.x)*.25,wd.y);
 }
 @vertex fn vs(@builtin(vertex_index) vi:u32,@location(0) a0:vec4f,@location(1) b:vec4f)->VO {
@@ -157,7 +176,14 @@ fn pos(vi:u32,a:vec4f,b:vec4f)->vec3f {
   let lit=sst(-.12,.12,l)*mix(.75,1.,s); let hi=sst(.22,.50,l)*mix(.45,1.,s);
   var c:vec3f;
   if(pink){ c=mix(C(.73,.55,.70),C(.95,.75,.81),lit); c=mix(c,C(1.,.93,.92),hi); }
-  else { c=mix(C(.18,.37,.38),C(.36,.56,.38),lit); c=mix(c,C(.66,.77,.45),hi); }
+  else if(b.w>=2.&&b.w<3.){ c=mix(C(.09,.22,.21),C(.19,.36,.23),lit); c=mix(c,C(.38,.52,.28),hi); c*=mix(.55,1.1,f32(vi%4u!=0u)); }
+  else {
+    // Neighbouring trees differ a little; in a gust the leaves turn over and flash their pale side.
+    let hue=mix(vec3f(.84,.97,1.06),vec3f(1.18,1.05,.80),sst(.35,.65,nz(a.xz*.027+.2).r)); let q=f32(vi/4u);
+    c=mix(C(.15,.33,.34),C(.34,.55,.36),lit); c=mix(c,C(.62,.74,.40),hi*.85)*hue; c=mix(c,C(.80,.87,.66),g.ms.w*lit*.55*sst(.55,1.,sin(g.cam.w*4.2+a.x*.7+q*2.3+r*40.)));
+  }
+  // The leaves of a shrub are seen from close by: no two have quite the same green.
+  if(b.w>=3.){ let o=fract(r*17.3+f32(vi/4u)*.381); c*=mix(vec3f(.70,.80,.84),vec3f(1.14,1.08,.98),o); }
   let v=normalize(a.xyz-g.cam.xyz); let bk=pow(sat(dot(v,g.sun.xyz)),5.);
   c+=select(C(.75,.80,.25),C(1.,.72,.66),pink)*bk*(.10+.45*s*sh);
   return VO(g.vp*vec4f(p,1.),c,p);
