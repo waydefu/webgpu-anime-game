@@ -4,7 +4,7 @@ const createSound = () => {
   let ac = null, out = null, on = store.get('mute') !== '1', clock = null, bed = {}, noise = null, crackle = null, cicada = null, song = null, sky = null, car = null, echo = null, sea = null, yawC = 1, yawS = 0;
   let waveAt = 0, songAt = 0, kiteAt = 0, bellAt = 0, stroke = -1, was = 0;
   // Where the eight axles are, seen from the middle of the first car, and which rail each of them is on.
-  const AXLES = [4.42, 2.78, -3.53, -5.17, -7.19, -8.83, -15.14, -16.78], onRail = AXLES.map(() => 0), RAIL = 12.5; let odo = 0;
+  const AXLES = [4.42, 2.78, -3.53, -5.17, -7.19, -8.83, -15.14, -16.78], RAIL = 12.5, onRail = AXLES.map(a => Math.floor(a / RAIL)); let odo = 0;
   const now = () => clock ? clock() : ac.currentTime, any = (a, b) => a + (b - a) * Math.random();
   const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   const filter = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };

@@ -164,11 +164,13 @@ startLoop((dt, time) => {
     P.eye += (1.54 - P.eye) * (1 - Math.exp(-dt * 6)); let a = 0, b = 0; if (canWalk()) { a = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick[0]; b = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp') + stick[1]; } const l = Math.max(1, Math.hypot(a, b)), v = M === 'shoot' ? 1.1 : 1.9, c = Math.cos(P.yaw), s = Math.sin(P.yaw), k = 1 - Math.exp(-dt * 10);
     vx += ((a * c - b * s) / l * v - vx) * k; vz += ((a * s + b * c) / l * v - vz) * k; const nx = P.x + vx * dt, nz = P.z + vz * dt;
     if (canStand(nx, P.z)) P.x = nx; else vx = 0; if (canStand(P.x, nz)) P.z = nz; else vz = 0; sp = Math.hypot(vx, vz);
-    if (P.inTrain && P.z > .12) { P.inTrain = false; if (wanted && wanted[0] === 'off') { const f = wanted[1]; wanted = null; f(); } }
+    if (P.inTrain && P.z > .12) P.inTrain = false;
     const floor = P.inTrain ? FLOOR : P.z > 4.2 ? landH(P.x - S.station, P.z) : DECK; P.y += (floor - P.y) * (1 - Math.exp(-dt * 9)); stepAt += sp * dt; if (stepAt > .72) { stepAt = 0; foot ^= 1; sound.step(P.inTrain ? 2 : P.z > 4.2 ? 1 : 0); }
     P.bob += (clamp(sp / 1.9) - P.bob) * k;
   }
   const g = Math.hypot(P.x - S.bag[0], P.z - S.bag[2]), bx = P.x - S.station - BENCH[0], by = P.z - BENCH[2], can = !!wanted && wanted[0] === 'bench' && M === 'walk' && Math.hypot(bx, by) < 1.9; if (can !== near) { near = can; show('talk', can); }
+  // Checked every frame: a quick player is out of the train before the story asks for it.
+  if (wanted && wanted[0] === 'off' && !P.inTrain) { const f = wanted[1]; wanted = null; f(); }
   if (wanted && wanted[0] === 'yard' && M === 'walk' && P.z > 4.9) { const f = wanted[1]; wanted = null; f(); }
   // At the edge of the platform, on the side of the sea.
   if (wanted && wanted[0] === 'sea' && M === 'walk' && P.z < .75 && Math.abs(P.x - S.station) < 16) { const f = wanted[1]; wanted = null; f(); }
