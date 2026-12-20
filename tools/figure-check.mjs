@@ -74,17 +74,17 @@ const dt = 1 / 240, you = [.4, 1.54, 2.2];
   }
 }
 { // The first meeting (motion.js, Meeting): the player walks in along the platform and stops, or keeps after her.
+  const DEG = Math.PI / 180;
   const run = (seed, from, to, speed) => {
-    const m = createMotion(J, seed, HD.moves), o = m.out, dt = 1 / 60, p = [...from]; let near = 9, s = 0;
+    const m = createMotion(J, seed, HD.moves), o = m.out, dt = 1 / 60, p = [...from]; let near = 9, s = 0, sea = null;
     for (let i = 0; i < 25 / dt; i++) {
       const d = [to[0] - p[0], to[1] - p[1]], l = Math.hypot(...d), st = Math.min(l, speed * dt); const box = (x, z) => Math.abs(x - o.at[0]) < .36 && Math.abs(z - o.at[1]) < .36, nx = l > 1e-6 ? p[0] + d[0] / l * st : p[0], nz = l > 1e-6 ? p[1] + d[1] / l * st : p[1]; if (!box(nx, nz) || box(p[0], p[1])) { p[0] = nx; p[1] = nz; } // as main.js: she is in the way
-      s = m.meet(dt, p); m.update(dt, 0, [p[0], 1.54, p[1]], .25); near = Math.min(near, Math.hypot(p[0] - o.at[0], p[1] - o.at[1]));
+      const was = s; s = m.meet(dt, p); if (was < 2 && s === 2) sea = Math.abs(Math.atan2(Math.sin(o.at[2] - Math.PI), Math.cos(o.at[2] - Math.PI))) / DEG; m.update(dt, 0, [p[0], 1.54, p[1]], .25); near = Math.min(near, Math.hypot(p[0] - o.at[0], p[1] - o.at[1]));
     }
     const face = Math.atan2(p[0] - o.at[0], p[1] - o.at[1]), off = Math.abs(Math.atan2(Math.sin(face - o.at[2]), Math.cos(face - o.at[2]))) / DEG;
-    return { s, at: o.at, near, off };
+    return { s, at: o.at, near, off, sea };
   };
-  const DEG = Math.PI / 180;
-  for (const [name, from, to, edge] of [['from the right', [6, -2], [2.4, -1.5], [-2.5, -1.9]], ['from the left', [-6, -2], [-2.4, -1.5], [3, -1.9]]]) {
+  for (const [name, from, to, edge] of [['from the right', [6, -2], [2.4, -1.5], [-2.5, -1.9]], ['from the left', [-6, -2], [-2.4, -1.5], [3.3, -1.8]]]) {
     const r = run(7, from, to, 1.1);
     check(`meeting ${name}: reaches the edge (m off)`, Math.hypot(r.at[0] - edge[0], r.at[1] - edge[1]), 0, .15);
     check(`meeting ${name}: turns to the player (degrees off)`, r.off, 0, 12);
@@ -92,5 +92,6 @@ const dt = 1 / 240, you = [.4, 1.54, 2.2];
   const r = run(7, [4, 0], [-2.5, -1.75], 1.9); // the player hurries to where she is going, and is stopped by her as in the game
   check('meeting, player in her way: closest (m)', r.near, .6, 9);
   check('meeting, player in her way: done, facing the player (degrees off)', r.s === 3 ? r.off : 99, 0, 12);
+  check('meeting, player in her way: still looks at the sea first (degrees off)', r.sea ?? 99, 0, 8);
 }
 console.log(bad ? bad + ' out of range' : 'all in range'); process.exit(bad ? 1 : 0);

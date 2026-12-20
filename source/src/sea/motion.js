@@ -80,7 +80,7 @@ const createMotion = (joints, seed = 11, moves = null) => {
   let plan = null, planT = 0, wait = 0, turnN = 0, stepT = STEP_T, sinceLand = 9, stepping = false, loadV = 0, stride = 0, beat = 0, busy = 0, yaw0 = 0;
   // Distance along the way against time: speeding up over `A` seconds, steady, then slowing down over ENDS.
   const profile = (P, d, A) => { const hold = Math.max(0, d / Math.max(P, 1e-6) - (A + ENDS) / 2), far = A + hold + ENDS; return { far, s: m => m <= 0 ? 0 : m < A ? P * A * sum(m / A) : m < A + hold ? P * (A / 2 + m - A) : P * (A / 2 + hold + ENDS * (clamp((m - A - hold) / ENDS) - sum((m - A - hold) / ENDS))), v: m => m <= 0 || m >= far ? 0 : P * ease(m / A) * (1 - ease((m - A - hold) / ENDS)) }; };
-  // [M] A walk recorded from a real woman (Bandai Namco Research motion dataset 1, "walk, feminine", CC BY-NC 4.0), put onto her by tools/moves-pack.py:
+  // [M] A walk recorded from a real woman (Bandai Namco Research Motion Dataset 2, "walk, normal", take 4, CC BY-NC 4.0; upright, arm swing at 60 %), put onto her by tools/moves-pack.py:
   // one cycle of two steps in 1.3 s, a step of .50 m at her size. It is played by the way she has gone, so the foot on the ground stays where it is.
   // [F] .6 s to get going (the recording only has her walking already), the turn first and then the walk.
   const W = moves && moves.walk, ON = W ? W.j.map(x => id[x]) : [], STAND = moves && moves.stand ? Object.fromEntries(moves.stand.j.map((x, i) => [x, moves.stand.q.slice(i * 4, i * 4 + 4)])) : null, START_W = .6;
@@ -102,15 +102,15 @@ const createMotion = (joints, seed = 11, moves = null) => {
   // [F] all of it, chosen with the player: the first time the player comes within 4 m on foot, she walks to the edge of the platform
   // on the side of the sea, away from the player (about 3 m, six steps), looks out for 2.5 s, then turns to the player if they are within 6 m.
   // [F] She stops on the way if the player is ahead of her within 1.4 m, or anywhere within .7 m: slowing down takes her about .6 m more. The two places are clear of the benches.
-  const EDGES = [[-2.5, -1.9], [3.0, -1.9]];
-  let meetS = 0, meetT = 0, meetTo = null;
-  // p: the player's feet, metres from where she began (world axes), or null when the player is not on foot at the station.
+  const EDGES = [[-2.5, -1.9], [3.3, -1.8]]; // the second passes the pillar at x -3.9 of the station with .28 m to spare
+  let meetS = 0, meetT = 0, meetTo = null, faced = false;
+  // p: the player's feet, metres from where she began (world axes), or null when the player is not on foot at the station (riding, or in the story's pictures).
   const meet = (dt, p) => {
     if (!p) return meetS; const far = Math.hypot(p[0] - root.x, p[1] - root.z), busy = plan || stepping || wish || segs.length;
     if (meetS === 0) { meetTo = EDGES[p[0] > root.x ? 0 : 1]; if (far < 4 && go(...meetTo, Math.PI)) meetS = 1; }
     else if (meetS === 1) {
       const ahead = (p[0] - root.x) * (meetTo[0] - root.x) + (p[1] - root.z) * (meetTo[1] - root.z) > 0;
-      if (plan && plan.walk && (far < .7 || far < 1.4 && ahead)) halt(); if (!busy) { meetS = 2; meetT = 0; }
+      if (plan && plan.walk && (far < .7 || far < 1.4 && ahead)) halt(); if (!busy) { if (!faced && Math.abs(wrap(yaw0 + root.a - Math.PI)) > .1) { faced = true; go(root.x, root.z, Math.PI); } else { meetS = 2; meetT = 0; } } // stopped short: she still turns to the sea
     }
     else if (meetS === 2) { meetT += dt; if (meetT > 2.5 && far < 6 && go(root.x, root.z, Math.atan2(p[0] - root.x, p[1] - root.z))) meetS = 3; }
     return meetS;
